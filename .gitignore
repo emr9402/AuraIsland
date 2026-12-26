@@ -1,0 +1,23 @@
+# Gradle / Build outputs
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local distributable APK artifacts
+dist/*.apk
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# Signing keys & secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json
