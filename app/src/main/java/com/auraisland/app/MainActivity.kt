@@ -1,31 +1,57 @@
 package com.auraisland.app
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.auraisland.app.service.AuraAccessibilityService
 import com.auraisland.app.service.AuraNotificationListenerService
 import com.auraisland.app.service.OverlayFallbackService
 import com.auraisland.core.model.AppLanguage
+import com.auraisland.core.model.CardThemeStyle
+import com.auraisland.core.model.CustomDesignConfig
 import com.auraisland.core.oem.OemHelper
+import com.auraisland.core.update.UpdateChecker
+import com.auraisland.core.update.UpdateInfo
+import com.auraisland.overlay.ui.DemoActivityFactory
+import com.auraisland.overlay.ui.PreviewDemoMode
 import com.auraisland.presets.DisplayCutoutDetector
 import com.auraisland.ui.AuraIslandSettingsApp
 import com.auraisland.ui.screens.PermissionStatus
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private val permissionStatusState = mutableStateOf(PermissionStatus())
+    private val bluetoothGrantedState = mutableStateOf(false)
+    private val updateInfoState = mutableStateOf<UpdateInfo?>(null)
+    private val updateDownloadProgressState = mutableStateOf<Float?>(null)
+
+    private val btPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        bluetoothGrantedState.value = granted
+        if (!granted) {
+            Toast.makeText(this, "Kulaklık pili için 'Yakındaki cihazlar' izni gerekir.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         val prefs = newBase.getSharedPreferences("aura_island_prefs", Context.MODE_PRIVATE)
@@ -62,19 +88,32 @@ class MainActivity : ComponentActivity() {
                         autoDetectAndSaveCutout()
                     }
                 }
+                checkForUpdates(silent = true)
             }
 
             AuraIslandSettingsApp(
                 settingsRepository = container.settingsRepository,
                 presetRepository = container.presetRepository,
                 permissions = permissionStatusState.value,
+                bluetoothPermissionGranted = bluetoothGrantedState.value,
+                updateInfo = updateInfoState.value,
+                updateDownloadProgress = updateDownloadProgressState.value,
+                onDownloadUpdate = { startUpdateDownloadAndInstall() },
+                onCheckUpdates = { checkForUpdates(silent = false) },
+                onRequestBluetoothPermission = { requestBluetoothPermission() },
                 onOpenAccessibility = { OemHelper.openAccessibilitySettings(this) },
                 onOpenOverlay = { OemHelper.openOverlayPermissionSettings(this) },
                 onOpenNotificationAccess = { OemHelper.openNotificationListenerSettings(this) },
                 onOpenBatterySettings = { OemHelper.openBatterySettings(this) },
                 onAutoDetectCutout = { autoDetectAndSaveCutout() },
                 onStartStopwatch = { container.stopwatchController.toggleStopwatch() },
-                onStartQuickTimer = { durationMs -> container.stopwatchController.startTimer(durationMs) },
+                onStartQuickTimer = { ms -> container.stopwatchController.startTimer(ms) },
+                onTriggerDemoOnIsland = { demo -> triggerDemoOnRealIsland(demo) },
+                onTestStudioOnIsland = { cfg -> testStudioOnRealIsland(cfg) },
+                onTestAnimation = {
+                    val activity = DemoActivityFactory.build(PreviewDemoMode.MEDIA, container.settingsRepository.settings.value)
+                    container.stateEngine.postActivity(activity, autoDismissAfterMs = 4_000L, autoExpand = true)
+                },
                 onLanguageChanged = { _: AppLanguage -> recreate() }
             )
         }
@@ -86,6 +125,81 @@ class MainActivity : ComponentActivity() {
         syncFallbackService()
     }
 
+    private fun triggerDemoOnRealIsland(demo: PreviewDemoMode) {
+        val container = (application as AuraIslandApp).container
+        val activity = DemoActivityFactory.build(demo, container.settingsRepository.settings.value)
+        val expand = demo == PreviewDemoMode.DOCK || demo == PreviewDemoMode.CHARGING ||
+            demo == PreviewDemoMode.EARBUDS || demo == PreviewDemoMode.OVER_EAR ||
+            demo == PreviewDemoMode.CAR || demo == PreviewDemoMode.CALL
+        container.stateEngine.postActivity(activity, autoDismissAfterMs = 6_000L, autoExpand = expand)
+    }
+
+    private fun testStudioOnRealIsland(cfg: CustomDesignConfig) {
+        val container = (application as AuraIslandApp).container
+        container.settingsRepository.update {
+            it.copy(cardTheme = CardThemeStyle.CUSTOM_STUDIO, customDesign = cfg)
+        }
+        val media = DemoActivityFactory.build(PreviewDemoMode.MEDIA, container.settingsRepository.settings.value)
+        container.stateEngine.postActivity(media, autoDismissAfterMs = 7_000L, autoExpand = true)
+    }
+
+    private fun checkForUpdates(silent: Boolean) {
+        lifecycleScope.launch {
+            val info = UpdateChecker.checkLatestRelease(currentVersion = BuildConfig.VERSION_NAME)
+            updateInfoState.value = info
+            if (!silent) {
+                val msg = if (info != null) {
+                    "Yeni sürüm bulundu: v${info.versionName}"
+                } else {
+                    "AuraIsland güncel (v${BuildConfig.VERSION_NAME})"
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun startUpdateDownloadAndInstall() {
+        val info = updateInfoState.value ?: return
+        val apkUrl = info.apkDownloadUrl
+        if (apkUrl.isNullOrBlank()) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
+            } catch (_: Throwable) {
+            }
+            return
+        }
+        updateDownloadProgressState.value = 0.02f
+        lifecycleScope.launch {
+            val apkFile = UpdateChecker.downloadApk(this@MainActivity, apkUrl) { progress ->
+                updateDownloadProgressState.value = progress
+            }
+            updateDownloadProgressState.value = null
+            if (apkFile != null) {
+                UpdateChecker.installApk(this@MainActivity, apkFile)
+            } else {
+                Toast.makeText(this@MainActivity, "APK indirilemedi. GitHub Releases sayfası açılıyor.", Toast.LENGTH_SHORT).show()
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun requestBluetoothPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                bluetoothGrantedState.value = true
+                Toast.makeText(this, "Kulaklık pili izni zaten aktif.", Toast.LENGTH_SHORT).show()
+            } else {
+                btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        } else {
+            bluetoothGrantedState.value = true
+            Toast.makeText(this, "Android 11 ve altında ek izin gerekmez.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun autoDetectAndSaveCutout() {
         val container = (application as AuraIslandApp).container
         val detected = DisplayCutoutDetector.detectFromView(window.decorView)
@@ -93,6 +207,9 @@ class MainActivity : ComponentActivity() {
             container.settingsRepository.update {
                 it.copy(
                     autoCutoutDetected = true,
+                    detectedAnchor = detected.anchorMode,
+                    cutoutEdgeMarginDp = detected.edgeMarginDp,
+                    cutoutWidthDp = detected.cutoutWidthDp,
                     offsetXDp = detected.offsetXDp,
                     offsetYDp = detected.offsetYDp,
                     compactWidthDp = detected.compactWidthDp,
@@ -100,12 +217,16 @@ class MainActivity : ComponentActivity() {
                     cornerRadiusDp = detected.cornerRadiusDp
                 )
             }
+            Toast.makeText(this, "Kamera algılandı: ${detected.anchorMode.name}", Toast.LENGTH_SHORT).show()
         } else {
             val matched = container.presetRepository.matchCurrentDevice()
             container.settingsRepository.update {
                 it.copy(
                     autoCutoutDetected = true,
                     selectedPresetId = matched.id,
+                    detectedAnchor = matched.anchorMode,
+                    cutoutEdgeMarginDp = matched.edgeMarginDp,
+                    cutoutWidthDp = matched.cutoutWidthDp,
                     offsetXDp = matched.offsetXDp,
                     offsetYDp = matched.offsetYDp,
                     compactWidthDp = matched.compactWidthDp,
@@ -113,6 +234,7 @@ class MainActivity : ComponentActivity() {
                     cornerRadiusDp = matched.cornerRadiusDp
                 )
             }
+            Toast.makeText(this, "Profil uygulandı: ${matched.modelName}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -122,6 +244,10 @@ class MainActivity : ComponentActivity() {
         val accessibilityOk = AuraAccessibilityService.isRunning || isAccessibilityServiceEnabledInSettings()
         val overlayOk = Settings.canDrawOverlays(this)
         val notifOk = AuraNotificationListenerService.isConnected || isNotificationListenerEnabledInSettings()
+
+        bluetoothGrantedState.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else true
 
         permissionStatusState.value = PermissionStatus(
             accessibilityEnabled = accessibilityOk,
@@ -148,19 +274,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isAccessibilityServiceEnabledInSettings(): Boolean {
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val target = ComponentName(this, AuraAccessibilityService::class.java).flattenToString()
         return enabled.contains(target, ignoreCase = true)
     }
 
     private fun isNotificationListenerEnabledInSettings(): Boolean {
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         val target = ComponentName(this, AuraNotificationListenerService::class.java).flattenToString()
         return enabled.contains(target, ignoreCase = true)
     }

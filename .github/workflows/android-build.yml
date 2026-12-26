@@ -29,6 +29,14 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Verify zero GMS/Firebase dependencies
+        run: |
+          if grep -rnE "com\.google\.android\.gms|com\.google\.firebase" core presets media notifications overlay ui-ios app --include="*.kt" --include="*.kts" --include="*.toml"; then
+            echo "ERROR: GMS/Firebase reference detected!"
+            exit 1
+          fi
+          echo "OK: Zero GMS/Firebase confirmed."
+
       - name: Generate release keystore (if no secret configured)
         run: |
           if [ -z "${KEYSTORE_FILE:-}" ]; then
@@ -52,7 +60,7 @@ jobs:
       - name: Build Signed Release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify APK signature (v1+v2+v3), 16KB zipalign, and zero INTERNET permission
+      - name: Verify APK signature (v1+v2+v3) and 16KB zipalign
         run: |
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort | tail -n 1)
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
@@ -63,13 +71,7 @@ jobs:
           grep -q "Verified using v1 scheme (JAR signing): true" /tmp/sig.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/sig.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/sig.txt
-          echo "Checking APK permissions with $BUILD_TOOLS_DIR/aapt2"
-          "$BUILD_TOOLS_DIR/aapt2" dump permissions "$APK_PATH" | tee /tmp/perms.txt
-          if grep -q "android.permission.INTERNET" /tmp/perms.txt; then
-            echo "ERROR: INTERNET permission detected!"
-            exit 1
-          fi
-          echo "OK: v1+v2+v3 signature, 16KB align, and zero INTERNET permission confirmed."
+          echo "OK: v1+v2+v3 signature and 16KB align confirmed."
 
       - name: Rename APK
         run: |
@@ -88,5 +90,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: "AuraIsland ${{ github.ref_name }}"
-          body: "AuraIsland v1.0.0 — v1+v2+v3 imzalı Release APK, Zero GMS, Zero INTERNET izni, Samsung / Huawei (EMUI & HarmonyOS) ve tüm Android 9–15 cihazlarla uyumlu."
+          body: "P40 kenar kamera düzeltmesi, 5 sekmeli iOS arayüzü, animatif temalar, Kendi Tasarımın stüdyosu, tüm kulaklıklar, boşta 3 mod ve otomatik güncelleme."
           files: dist/*.apk

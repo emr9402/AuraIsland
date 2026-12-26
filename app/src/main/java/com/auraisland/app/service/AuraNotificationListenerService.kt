@@ -7,7 +7,8 @@ import com.auraisland.app.AuraIslandApp
 import com.auraisland.core.model.LiveActivity
 
 /**
- * Listens for all notifications & call events and starts/stops MediaSessionMonitor cleanly.
+ * Listens for all notifications & call events, respects excluded app filter,
+ * auto-expand preference, and optional heads-up suppression.
  */
 class AuraNotificationListenerService : NotificationListenerService() {
 
@@ -29,9 +30,14 @@ class AuraNotificationListenerService : NotificationListenerService() {
         if (sbn == null) return
         val container = (application as AuraIslandApp).container
         val settings = container.settingsRepository.settings.value
-        if (!settings.enabled || !settings.enableNotifications) return
+        if (!settings.enabled || !settings.enableAllModules || !settings.enableNotifications) return
 
-        val parsed = container.notificationParser.parse(sbn, loadAvatars = settings.showAvatars) ?: return
+        val parsed = container.notificationParser.parse(
+            sbn = sbn,
+            loadAvatars = settings.showAvatars,
+            excludedPackages = settings.excludedNotificationPackages
+        ) ?: return
+
         when (parsed) {
             is LiveActivity.CallActivity -> {
                 if (settings.enableCalls) {
@@ -39,7 +45,17 @@ class AuraNotificationListenerService : NotificationListenerService() {
                 }
             }
             is LiveActivity.NotificationActivity -> {
-                container.stateEngine.postActivity(parsed, autoDismissAfterMs = 5_500L)
+                container.stateEngine.postActivity(
+                    activity = parsed,
+                    autoDismissAfterMs = 6_000L,
+                    autoExpand = settings.autoExpandOnMessage
+                )
+                if (settings.suppressSystemHeadsUp) {
+                    try {
+                        snoozeNotification(sbn.key, 1_500L)
+                    } catch (_: Throwable) {
+                    }
+                }
             }
             else -> container.stateEngine.postActivity(parsed, autoDismissAfterMs = 4_500L)
         }

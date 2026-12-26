@@ -12,9 +12,12 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.auraisland.core.cache.BitmapLruCache
+import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
+import com.auraisland.core.model.IdleDisplayMode
 import com.auraisland.core.model.IslandMode
-import com.auraisland.core.model.IslandThemeStyle
+import com.auraisland.core.model.CardThemeStyle
+import com.auraisland.core.model.PillThemeStyle
 import com.auraisland.core.state.IslandStateEngine
 import com.auraisland.core.timer.StopwatchTimerController
 import com.auraisland.media.MediaSessionMonitor
@@ -30,7 +33,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Hosts the hardware-accelerated Jetpack Compose Dynamic Island overlay via WindowManager.
- * Supports TYPE_ACCESSIBILITY_OVERLAY (primary) and TYPE_APPLICATION_OVERLAY (fallback).
+ * Handles:
+ * - Anchor-aware positioning (LEFT_EDGE for Huawei P40/P40 Pro, RIGHT_EDGE, CENTER)
+ * - 3 Idle Display Modes (PILL visible, HIDDEN invisible-but-touchable, OFF completely disabled)
+ * - Inline Quick Reply keyboard focus switching
  */
 class IslandWindowManager(
     private val context: Context,
@@ -134,42 +140,61 @@ class IslandWindowManager(
     private fun observeWindowUpdates() {
         uiScope.launch {
             combine(stateEngine.uiState, settingsFlow) { ui, settings ->
-                Triple(ui.mode, ui.isFullscreenSuppressed || !ui.isScreenOn, settings.themeStyle)
-            }.collect { (mode, suppressed, themeStyle) ->
+                Pair(ui, settings)
+            }.collect { (ui, settings) ->
                 val view = composeView ?: return@collect
                 val params = layoutParams ?: return@collect
 
-                val shouldHide = suppressed || !settingsFlow.value.enabled
+                val suppressed = ui.isSuppressed || !settings.enabled
+                val idleOff = ui.mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.OFF
+                val shouldHide = suppressed || idleOff
                 view.visibility = if (shouldHide) View.GONE else View.VISIBLE
 
-                // Make non-interactive when completely idle to keep touch latency zero
-                val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                val wantFocusable = ui.mode == IslandMode.EXPANDED && ui.isInlineReplyFocused
+                var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
-                val nextFlags = if (mode == IslandMode.IDLE && settingsFlow.value.hideWhenIdle) {
-                    baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                if (!wantFocusable) {
+                    flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 } else {
-                    baseFlags
+                    params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 }
 
-                // Enable real cross-window blur behind on Android 12+ for Frosted Glass
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val wantBlur = themeStyle == IslandThemeStyle.FROSTED_GLASS &&
-                        mode == IslandMode.EXPANDED &&
-                        !shouldHide
-                    params.blurBehindRadius = if (wantBlur) 28 else 0
-                    val blurFlags = if (wantBlur) {
-                        nextFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    } else {
-                        nextFlags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                    }
-                    params.flags = blurFlags
-                } else {
-                    params.flags = nextFlags
+                if (shouldHide) {
+                    flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 }
+
+                // Tight window width in non-expanded states so status bar touches remain unblocked
+                val density = context.resources.displayMetrics.density
+                val anchor = settings.resolvedAnchor()
+                if (ui.mode == IslandMode.EXPANDED) {
+                    params.width = WindowManager.LayoutParams.MATCH_PARENT
+                    params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                } else {
+                    params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                    params.gravity = when (anchor) {
+                        AnchorMode.LEFT_EDGE -> Gravity.TOP or Gravity.START
+                        AnchorMode.RIGHT_EDGE -> Gravity.TOP or Gravity.END
+                        else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    }
+                    // Minimal horizontal padding so window wraps the pill cleanly
+                    params.x = if (anchor == AnchorMode.CENTER) (settings.offsetXDp * density).toInt() else 0
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val wantBlur = ui.mode == IslandMode.EXPANDED &&
+                        (settings.pillTheme == PillThemeStyle.FLUID_GLASS || settings.cardTheme == CardThemeStyle.CRYSTAL_GLASS) &&
+                        !shouldHide
+                    params.blurBehindRadius = if (wantBlur) 30 else 0
+                    flags = if (wantBlur) {
+                        flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    } else {
+                        flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                    }
+                }
+                params.flags = flags
 
                 try {
                     windowManager.updateViewLayout(view, params)

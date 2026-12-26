@@ -52,6 +52,7 @@ fun CupertinoScaffold(
     subtitle: String? = null,
     backLabel: String? = null,
     onBack: (() -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = CupertinoTheme.colors
@@ -66,7 +67,8 @@ fun CupertinoScaffold(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier
@@ -90,6 +92,7 @@ fun CupertinoScaffold(
                         )
                     }
                 }
+                trailingAction?.invoke()
             }
         }
 
@@ -99,14 +102,24 @@ fun CupertinoScaffold(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(if (onBack == null) 16.dp else 2.dp))
-            Text(
-                text = title,
-                color = c.label,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp
-            )
+            Spacer(modifier = Modifier.height(if (onBack == null) 14.dp else 2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    color = c.label,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onBack == null) {
+                    trailingAction?.invoke()
+                }
+            }
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -115,9 +128,9 @@ fun CupertinoScaffold(
                     fontSize = 14.sp
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             content()
-            Spacer(modifier = Modifier.height(42.dp))
+            Spacer(modifier = Modifier.height(92.dp))
         }
     }
 }
@@ -351,6 +364,71 @@ fun CupertinoSliderRow(
                 inactiveTrackColor = c.secondaryCard
             ),
             modifier = Modifier.height(30.dp)
+        )
+    }
+}
+
+@Composable
+fun CupertinoStepperSliderRow(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    step: Float = 0.5f,
+    valueLabel: String,
+    onValueChange: (Float) -> Unit
+) {
+    val c = CupertinoTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = title, color = c.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(c.secondaryCard)
+                        .clickable { onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("−", color = c.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = valueLabel,
+                    color = c.blue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(c.secondaryCard)
+                        .clickable { onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", color = c.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = c.blue,
+                inactiveTrackColor = c.secondaryCard
+            ),
+            modifier = Modifier.height(28.dp)
         )
     }
 }

@@ -13,6 +13,43 @@ enum class RingerState {
     NORMAL
 }
 
+enum class BluetoothDeviceCategory {
+    TWS_EARBUDS,
+    OVER_EAR_HEADPHONES,
+    CAR_AUDIO,
+    SPEAKER,
+    GENERIC
+}
+
+enum class HeadphoneBrand(val displayName: String) {
+    ANKER_SOUNDCORE("Soundcore"),
+    UGREEN("Ugreen"),
+    HUAWEI_FREEBUDS("Huawei FreeBuds"),
+    SAMSUNG_BUDS("Galaxy Buds"),
+    APPLE_AIRPODS("AirPods"),
+    SONY("Sony"),
+    JBL("JBL"),
+    XIAOMI_REDMI("Xiaomi / Redmi Buds"),
+    QCY("QCY"),
+    BASEUS("Baseus"),
+    NOTHING_EAR("Nothing Ear"),
+    MARSHALL("Marshall"),
+    GENERIC("Bluetooth")
+}
+
+enum class NavDirection {
+    STRAIGHT,
+    LEFT,
+    RIGHT,
+    UTURN,
+    ARRIVED
+}
+
+enum class FaceIdStatus {
+    SCANNING,
+    UNLOCKED
+}
+
 sealed interface LiveActivity {
     val id: String
     val priority: Int
@@ -26,6 +63,9 @@ sealed interface LiveActivity {
         val isCharging: Boolean,
         val isFastCharging: Boolean,
         val estimatedWatts: Int? = null,
+        val voltageMv: Int? = null,
+        val temperatureTenthsC: Int? = null,
+        val currentMa: Int? = null,
         val isLowBattery: Boolean = false,
         val animationStyle: ChargingAnimationStyle = ChargingAnimationStyle.FLUID_WAVE,
         override val timestampMs: Long = System.currentTimeMillis()
@@ -129,10 +169,26 @@ sealed interface LiveActivity {
         val deviceName: String,
         val batteryLevel: Int? = null,
         val isConnected: Boolean = true,
+        val brand: HeadphoneBrand = HeadphoneBrand.GENERIC,
+        val category: BluetoothDeviceCategory = BluetoothDeviceCategory.TWS_EARBUDS,
+        val leftBattery: Int? = null,
+        val rightBattery: Int? = null,
+        val caseBattery: Int? = null,
         override val timestampMs: Long = System.currentTimeMillis()
     ) : LiveActivity {
         override val priority: Int = 60
-        override val accentColorArgb: Long = if (isConnected) 0xFF0A84FF else 0xFF8E8E93
+        override val accentColorArgb: Long
+            get() = when {
+                !isConnected -> 0xFF8E8E93
+                category == BluetoothDeviceCategory.CAR_AUDIO -> 0xFF30D158
+                brand == HeadphoneBrand.ANKER_SOUNDCORE -> 0xFF00B4FF
+                brand == HeadphoneBrand.SAMSUNG_BUDS -> 0xFF4D8BFF
+                brand == HeadphoneBrand.HUAWEI_FREEBUDS -> 0xFFFF4B5C
+                brand == HeadphoneBrand.SONY -> 0xFFD4AF37
+                brand == HeadphoneBrand.JBL -> 0xFFFF6D00
+                brand == HeadphoneBrand.MARSHALL -> 0xFFCFA86B
+                else -> 0xFF0A84FF
+            }
         override val isPersistent: Boolean = false
     }
 
@@ -148,6 +204,66 @@ sealed interface LiveActivity {
                 RingerState.VIBRATE -> 0xFFFF9500
                 RingerState.NORMAL -> 0xFF34C759
             }
+        override val isPersistent: Boolean = false
+    }
+
+    data class FlashlightActivity(
+        override val id: String = "flashlight",
+        val isOn: Boolean,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : LiveActivity {
+        override val priority: Int = 58
+        override val accentColorArgb: Long = if (isOn) 0xFFFFD60A else 0xFF8E8E93
+        override val isPersistent: Boolean = isOn
+    }
+
+    data class RecordingActivity(
+        override val id: String = "recording",
+        val label: String = "Ses Kaydı",
+        val startedAtElapsedMs: Long,
+        val isRecording: Boolean = true,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : LiveActivity {
+        override val priority: Int = 72
+        override val accentColorArgb: Long = 0xFFFF3B30
+        override val isPersistent: Boolean = isRecording
+    }
+
+    data class LiveScoreActivity(
+        override val id: String = "live_score",
+        val homeTeam: String,
+        val awayTeam: String,
+        val homeScore: Int,
+        val awayScore: Int,
+        val minuteText: String,
+        val league: String = "Süper Lig",
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : LiveActivity {
+        override val priority: Int = 48
+        override val accentColorArgb: Long = 0xFF30D158
+        override val isPersistent: Boolean = true
+    }
+
+    data class NavigationActivity(
+        override val id: String = "navigation",
+        val maneuverText: String,
+        val distanceText: String,
+        val etaText: String,
+        val direction: NavDirection = NavDirection.RIGHT,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : LiveActivity {
+        override val priority: Int = 68
+        override val accentColorArgb: Long = 0xFF0A84FF
+        override val isPersistent: Boolean = true
+    }
+
+    data class FaceIdActivity(
+        override val id: String = "face_id",
+        val status: FaceIdStatus = FaceIdStatus.SCANNING,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : LiveActivity {
+        override val priority: Int = 95
+        override val accentColorArgb: Long = if (status == FaceIdStatus.UNLOCKED) 0xFF30D158 else 0xFF64D2FF
         override val isPersistent: Boolean = false
     }
 
@@ -167,10 +283,19 @@ data class IslandUiState(
     val secondaryActivity: LiveActivity? = null,
     val isScreenOn: Boolean = true,
     val isFullscreenSuppressed: Boolean = false,
+    val isShadeSuppressed: Boolean = false,
+    val isSystemChipSuppressed: Boolean = false,
+    val isLocked: Boolean = false,
+    val isInlineReplyFocused: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val idlePulseNonce: Long = 0L,
     val isOverlayEnabled: Boolean = true,
     val isTorchOn: Boolean = false,
     val ringerState: RingerState = RingerState.NORMAL
 ) {
+    val isSuppressed: Boolean
+        get() = !isScreenOn || !isOverlayEnabled || isFullscreenSuppressed || isShadeSuppressed || isSystemChipSuppressed
+
     val shouldAnimate: Boolean
-        get() = isScreenOn && isOverlayEnabled && !isFullscreenSuppressed && mode != IslandMode.IDLE
+        get() = !isSuppressed && !reduceMotion && mode != IslandMode.IDLE
 }

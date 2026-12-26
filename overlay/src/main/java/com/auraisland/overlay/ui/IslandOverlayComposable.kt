@@ -5,12 +5,14 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,24 +24,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -49,13 +59,12 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,17 +72,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,12 +99,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auraisland.core.cache.BitmapLruCache
+import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
+import com.auraisland.core.model.CardThemeStyle
+import com.auraisland.core.model.FaceIdStatus
 import com.auraisland.core.model.GestureAction
 import com.auraisland.core.model.GestureType
+import com.auraisland.core.model.IdleDisplayMode
 import com.auraisland.core.model.IslandMode
 import com.auraisland.core.model.IslandUiState
 import com.auraisland.core.model.LiveActivity
+import com.auraisland.core.model.NavDirection
 import com.auraisland.core.model.QuickToolType
 import com.auraisland.core.model.RingerState
 import com.auraisland.core.state.IslandStateEngine
@@ -110,40 +133,81 @@ fun IslandOverlayRoot(
 ) {
     val uiState by stateEngine.uiState.collectAsState()
     val settings by settingsFlow.collectAsState()
+    val context = LocalContext.current
 
-    if (!settings.enabled || !uiState.isScreenOn || uiState.isFullscreenSuppressed) return
-    if (uiState.mode == IslandMode.IDLE && settings.hideWhenIdle) return
+    if (!settings.enabled || uiState.isSuppressed) return
+    if (uiState.mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.OFF) return
+
+    val anchor = settings.resolvedAnchor()
+    val horizontalAlign = when {
+        uiState.mode == IslandMode.EXPANDED -> Alignment.TopCenter
+        anchor == AnchorMode.LEFT_EDGE -> Alignment.TopStart
+        anchor == AnchorMode.RIGHT_EDGE -> Alignment.TopEnd
+        else -> Alignment.TopCenter
+    }
+
+    val startPad = if (uiState.mode != IslandMode.EXPANDED && anchor == AnchorMode.LEFT_EDGE) {
+        (settings.cutoutEdgeMarginDp + settings.offsetXDp).coerceAtLeast(2f).dp
+    } else 0.dp
+    val endPad = if (uiState.mode != IslandMode.EXPANDED && anchor == AnchorMode.RIGHT_EDGE) {
+        (settings.cutoutEdgeMarginDp - settings.offsetXDp).coerceAtLeast(2f).dp
+    } else 0.dp
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = settings.offsetYDp.dp.coerceAtLeast(0.dp)),
-        contentAlignment = Alignment.TopCenter
+            .then(if (uiState.mode == IslandMode.EXPANDED) Modifier.fillMaxWidth() else Modifier)
+            .padding(
+                top = settings.offsetYDp.dp.coerceAtLeast(0.dp),
+                start = startPad,
+                end = endPad
+            ),
+        contentAlignment = horizontalAlign
     ) {
         DynamicIslandView(
             uiState = uiState,
             settings = settings,
             bitmapCache = bitmapCache,
             onGesture = { gestureType ->
-                val action = settings.gestures[gestureType] ?: GestureAction.NONE
+                val action = if (uiState.mode == IslandMode.IDLE) {
+                    when (gestureType) {
+                        GestureType.DOUBLE_TAP -> settings.idleDoubleTapAction
+                        GestureType.LONG_PRESS -> settings.idleLongPressAction
+                        GestureType.SINGLE_TAP -> {
+                            if (settings.idleTouchReact) stateEngine.triggerIdlePulse()
+                            GestureAction.NONE
+                        }
+                        else -> GestureAction.NONE
+                    }
+                } else {
+                    settings.gestures[gestureType] ?: GestureAction.NONE
+                }
                 val pkg = settings.gestureLaunchPackages[gestureType]
-                gestureExecutor.execute(action, pkg)
+                if (action != GestureAction.NONE) {
+                    gestureExecutor.execute(action, pkg)
+                }
             },
+            onInteraction = { stateEngine.resetAutoCollapseTimer() },
             onSwapMinimal = { stateEngine.swapPrimaryAndSecondary() },
             onCollapse = { stateEngine.collapse() },
             onDismiss = { id -> stateEngine.dismissActivity(id) },
-            onMediaPlayPause = { mediaMonitor.playPause() },
-            onMediaPrev = { mediaMonitor.skipPrevious() },
-            onMediaNext = { mediaMonitor.skipNext() },
-            onMediaSeek = { ms -> mediaMonitor.seekTo(ms) },
+            onMediaPlayPause = { mediaMonitor.playPause(); stateEngine.resetAutoCollapseTimer() },
+            onMediaPrev = { mediaMonitor.skipPrevious(); stateEngine.resetAutoCollapseTimer() },
+            onMediaNext = { mediaMonitor.skipNext(); stateEngine.resetAutoCollapseTimer() },
+            onMediaSeek = { ms -> mediaMonitor.seekTo(ms); stateEngine.resetAutoCollapseTimer() },
             onOpenMediaApp = { mediaMonitor.openCurrentMediaApp(); stateEngine.collapse() },
             onOpenNotification = { key -> notificationActions.openContent(key); stateEngine.collapse() },
             onNotificationAction = { key, idx -> notificationActions.triggerAction(key, idx); stateEngine.collapse() },
+            onQuickReplySend = { key, reply ->
+                val sent = notificationActions.sendQuickReply(context, key, reply)
+                stateEngine.setInlineReplyFocused(false)
+                if (sent) stateEngine.collapse()
+            },
+            onReplyFocusChanged = { focused -> stateEngine.setInlineReplyFocused(focused) },
             onAnswerCall = { key -> notificationActions.answerCall(key); stateEngine.collapse() },
             onDeclineCall = { key -> notificationActions.declineCall(key); stateEngine.collapse() },
-            onToggleStopwatch = { stopwatchController.toggleStopwatch() },
+            onToggleStopwatch = { stopwatchController.toggleStopwatch(); stateEngine.resetAutoCollapseTimer() },
             onResetStopwatch = { stopwatchController.resetStopwatch() },
-            onToggleTimer = { stopwatchController.toggleTimerPause() },
+            onToggleTimer = { stopwatchController.toggleTimerPause(); stateEngine.resetAutoCollapseTimer() },
             onResetTimer = { stopwatchController.resetTimer() },
             onQuickToolClick = { tool ->
                 when (tool) {
@@ -156,8 +220,7 @@ fun IslandOverlayRoot(
                     QuickToolType.SCREENSHOT -> gestureExecutor.execute(GestureAction.TAKE_SCREENSHOT)
                 }
             },
-            onLaunchApp = { pkg -> gestureExecutor.launchApp(pkg) },
-            modifier = Modifier.offset(x = settings.offsetXDp.dp)
+            onLaunchApp = { pkg -> gestureExecutor.launchApp(pkg) }
         )
     }
 }
@@ -168,6 +231,7 @@ fun DynamicIslandView(
     settings: AuraSettings,
     bitmapCache: BitmapLruCache? = null,
     onGesture: (GestureType) -> Unit = {},
+    onInteraction: () -> Unit = {},
     onSwapMinimal: () -> Unit = {},
     onCollapse: () -> Unit = {},
     onDismiss: (String) -> Unit = {},
@@ -178,6 +242,8 @@ fun DynamicIslandView(
     onOpenMediaApp: () -> Unit = {},
     onOpenNotification: (String) -> Unit = {},
     onNotificationAction: (String, Int) -> Unit = { _, _ -> },
+    onQuickReplySend: (String, String) -> Unit = { _, _ -> },
+    onReplyFocusChanged: (Boolean) -> Unit = {},
     onAnswerCall: (String) -> Unit = {},
     onDeclineCall: (String) -> Unit = {},
     onToggleStopwatch: () -> Unit = {},
@@ -192,45 +258,77 @@ fun DynamicIslandView(
     val secondary = uiState.secondaryActivity
     val mode = uiState.mode
     val isAnimating = uiState.shouldAnimate
+    val anchor = settings.resolvedAnchor()
+    val haptic = LocalHapticFeedback.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
 
-    val dpSpring: SpringSpec<Dp> = remember(settings.animationSpeed, settings.bounciness) {
+    val dpSpring: SpringSpec<Dp> = remember(settings.animationSpeed, settings.springFlexibility) {
         spring(
-            dampingRatio = settings.animationSpeed.dampingRatio(settings.bounciness),
+            dampingRatio = settings.animationSpeed.dampingRatio(settings.springFlexibility),
             stiffness = settings.animationSpeed.stiffness
         )
     }
 
+    // Subtle tap bounce feedback when idle pill is tapped
+    var idleBouncing by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.idlePulseNonce) {
+        if (uiState.idlePulseNonce > 0L && settings.idleTouchReact) {
+            idleBouncing = true
+            delay(180L)
+            idleBouncing = false
+        }
+    }
+    val idleScale by animateFloatAsState(
+        targetValue = if (idleBouncing) 1.09f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "idle_bounce"
+    )
+
+    val expandedWidthDp = if (settings.wideExpandedCard) {
+        (screenWidthDp - 16).coerceIn(330, 460).dp
+    } else {
+        344.dp
+    }
+
+    val isEdgeAnchored = anchor == AnchorMode.LEFT_EDGE || anchor == AnchorMode.RIGHT_EDGE
+    val cutoutPad = if (isEdgeAnchored) settings.cutoutWidthDp.coerceIn(24f, 96f) else 0f
+
     val targetWidth: Dp = when (mode) {
         IslandMode.IDLE -> settings.compactWidthDp.dp
-        IslandMode.COMPACT -> max(settings.compactWidthDp, 186f).dp
-        IslandMode.MINIMAL -> max(settings.compactWidthDp, 168f).dp
-        IslandMode.EXPANDED -> when (primary) {
-            is LiveActivity.QuickDockActivity -> 358.dp
-            is LiveActivity.MediaActivity -> 354.dp
-            is LiveActivity.NotificationActivity -> 354.dp
-            is LiveActivity.CallActivity -> 350.dp
-            else -> 336.dp
+        IslandMode.COMPACT -> if (isEdgeAnchored) {
+            max(settings.compactWidthDp, cutoutPad + 148f).coerceAtMost(screenWidthDp - 24f).dp
+        } else {
+            max(settings.compactWidthDp, 192f).dp
         }
+        IslandMode.MINIMAL -> if (isEdgeAnchored) {
+            max(settings.compactWidthDp, cutoutPad + 128f).coerceAtMost(screenWidthDp - 68f).dp
+        } else {
+            max(settings.compactWidthDp, 172f).dp
+        }
+        IslandMode.EXPANDED -> expandedWidthDp
     }
 
     val targetHeight: Dp = when (mode) {
         IslandMode.IDLE -> settings.compactHeightDp.dp
-        IslandMode.COMPACT -> max(settings.compactHeightDp, 38f).dp
-        IslandMode.MINIMAL -> max(settings.compactHeightDp, 38f).dp
+        IslandMode.COMPACT, IslandMode.MINIMAL -> max(settings.compactHeightDp, 38f).dp
         IslandMode.EXPANDED -> when (primary) {
-            is LiveActivity.QuickDockActivity -> 196.dp
-            is LiveActivity.MediaActivity -> 178.dp
-            is LiveActivity.NotificationActivity -> 142.dp
+            is LiveActivity.QuickDockActivity -> 202.dp
+            is LiveActivity.MediaActivity -> 182.dp
+            is LiveActivity.NotificationActivity -> if (settings.enableInlineQuickReply && primary.hasQuickReply) 186.dp else 144.dp
             is LiveActivity.CallActivity -> 118.dp
-            is LiveActivity.ChargingActivity -> 108.dp
-            is LiveActivity.StopwatchActivity, is LiveActivity.TimerActivity -> 116.dp
-            else -> 96.dp
+            is LiveActivity.BluetoothActivity -> 126.dp
+            is LiveActivity.ChargingActivity -> if (settings.showChargingDetails) 122.dp else 108.dp
+            is LiveActivity.StopwatchActivity, is LiveActivity.TimerActivity -> 118.dp
+            is LiveActivity.FaceIdActivity -> 126.dp
+            is LiveActivity.NavigationActivity -> 116.dp
+            is LiveActivity.LiveScoreActivity -> 112.dp
+            else -> 98.dp
         }
     }
 
     val targetCorner: Dp = when (mode) {
         IslandMode.EXPANDED -> 34.dp
-        else -> settings.cornerRadiusDp.dp.coerceIn(16.dp, 30.dp)
+        else -> settings.cornerRadiusDp.dp.coerceIn(14.dp, 32.dp)
     }
 
     val animWidth by animateDpAsState(targetValue = targetWidth, animationSpec = dpSpring, label = "island_w")
@@ -238,6 +336,8 @@ fun DynamicIslandView(
     val animCorner by animateDpAsState(targetValue = targetCorner, animationSpec = dpSpring, label = "island_r")
 
     val accentColor = Color(primary?.accentColorArgb ?: settings.tintColorArgb)
+    val isMediaPlaying = (primary as? LiveActivity.MediaActivity)?.isPlaying ?: true
+    val hiddenAlpha = if (mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.HIDDEN) 0f else 1f
 
     var cumulativeDrag by remember { mutableFloatStateOf(0f) }
 
@@ -246,35 +346,56 @@ fun DynamicIslandView(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // On RIGHT_EDGE cameras, place secondary bubble on the LEFT side of the main pill
+        if (mode == IslandMode.MINIMAL && secondary != null && anchor == AnchorMode.RIGHT_EDGE) {
+            SecondaryBubblePill(secondary, settings, bitmapCache, isAnimating, onSwapMinimal)
+        }
+
         IslandSurface(
             settings = settings,
             accentColor = accentColor,
             cornerRadius = animCorner,
             hasActiveContent = primary != null,
             isAnimating = isAnimating,
+            isExpandedCard = mode == IslandMode.EXPANDED,
+            isMediaPlaying = isMediaPlaying,
             modifier = Modifier
+                .alpha(hiddenAlpha)
+                .graphicsLayer {
+                    scaleX = idleScale
+                    scaleY = idleScale
+                }
                 .size(width = animWidth, height = animHeight)
-                .pointerInput(settings.gestures) {
+                .pointerInput(settings.gestures, settings.idleDoubleTapAction, settings.idleLongPressAction, settings.hapticsEnabled, settings.vibrateOnLongPress) {
                     detectTapGestures(
-                        onTap = { onGesture(GestureType.SINGLE_TAP) },
-                        onDoubleTap = { onGesture(GestureType.DOUBLE_TAP) },
-                        onLongPress = { onGesture(GestureType.LONG_PRESS) }
+                        onTap = {
+                            if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onInteraction()
+                            onGesture(GestureType.SINGLE_TAP)
+                        },
+                        onDoubleTap = {
+                            if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onInteraction()
+                            onGesture(GestureType.DOUBLE_TAP)
+                        },
+                        onLongPress = {
+                            if (settings.vibrateOnLongPress && settings.hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            onInteraction()
+                            onGesture(GestureType.LONG_PRESS)
+                        }
                     )
                 }
                 .pointerInput(settings.gestures) {
                     detectHorizontalDragGestures(
                         onDragStart = { cumulativeDrag = 0f },
                         onDragEnd = {
-                            if (cumulativeDrag < -48f) {
-                                onGesture(GestureType.SWIPE_LEFT)
-                            } else if (cumulativeDrag > 48f) {
-                                onGesture(GestureType.SWIPE_RIGHT)
-                            }
+                            if (cumulativeDrag < -48f) onGesture(GestureType.SWIPE_LEFT)
+                            else if (cumulativeDrag > 48f) onGesture(GestureType.SWIPE_RIGHT)
                             cumulativeDrag = 0f
                         },
-                        onHorizontalDrag = { _, dragAmount ->
-                            cumulativeDrag += dragAmount
-                        }
+                        onHorizontalDrag = { _, dragAmount -> cumulativeDrag += dragAmount }
                     )
                 }
         ) {
@@ -285,7 +406,21 @@ fun DynamicIslandView(
             ) { (currentMode, activity) ->
                 when {
                     currentMode == IslandMode.IDLE || activity == null -> {
-                        Box(modifier = Modifier.size(width = animWidth, height = animHeight))
+                        // Pure OLED black camera cutout mask inside Idle Pill
+                        Box(modifier = Modifier.size(width = animWidth, height = animHeight), contentAlignment = when (anchor) {
+                            AnchorMode.LEFT_EDGE -> Alignment.CenterStart
+                            AnchorMode.RIGHT_EDGE -> Alignment.CenterEnd
+                            else -> Alignment.Center
+                        }) {
+                            if (settings.idleDisplayMode == IdleDisplayMode.PILL) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .size(width = settings.cutoutWidthDp.coerceIn(22f, 80f).dp, height = 22.dp)
+                                        .background(Color.Black, CircleShape)
+                                )
+                            }
+                        }
                     }
                     currentMode == IslandMode.EXPANDED -> {
                         ExpandedContent(
@@ -294,6 +429,7 @@ fun DynamicIslandView(
                             uiState = uiState,
                             bitmapCache = bitmapCache,
                             isAnimating = isAnimating,
+                            onInteraction = onInteraction,
                             onCollapse = onCollapse,
                             onDismiss = onDismiss,
                             onMediaPlayPause = onMediaPlayPause,
@@ -303,6 +439,8 @@ fun DynamicIslandView(
                             onOpenMediaApp = onOpenMediaApp,
                             onOpenNotification = onOpenNotification,
                             onNotificationAction = onNotificationAction,
+                            onQuickReplySend = onQuickReplySend,
+                            onReplyFocusChanged = onReplyFocusChanged,
                             onAnswerCall = onAnswerCall,
                             onDeclineCall = onDeclineCall,
                             onToggleStopwatch = onToggleStopwatch,
@@ -314,43 +452,72 @@ fun DynamicIslandView(
                         )
                     }
                     else -> {
-                        CompactContent(
-                            activity = activity,
-                            settings = settings,
-                            bitmapCache = bitmapCache,
-                            isAnimating = isAnimating
-                        )
+                        // Anchor-aware compact layout: P40 LEFT_EDGE keeps pure black mask over camera on left, content expands strictly RIGHT!
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (anchor == AnchorMode.LEFT_EDGE) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = settings.cutoutWidthDp.coerceIn(24f, 88f).dp, height = 24.dp)
+                                        .background(Color.Black, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                CompactContent(
+                                    activity = activity,
+                                    settings = settings,
+                                    bitmapCache = bitmapCache,
+                                    isAnimating = isAnimating
+                                )
+                            }
+                            if (anchor == AnchorMode.RIGHT_EDGE) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = settings.cutoutWidthDp.coerceIn(24f, 88f).dp, height = 24.dp)
+                                        .background(Color.Black, CircleShape)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Minimal / Dual-Activity detached bubble
-        if (mode == IslandMode.MINIMAL && secondary != null) {
-            val bubbleSize = max(settings.compactHeightDp, 38f).dp
-            val secColor = Color(secondary.accentColorArgb)
-            IslandSurface(
-                settings = settings,
-                accentColor = secColor,
-                cornerRadius = bubbleSize / 2f,
-                hasActiveContent = true,
-                isAnimating = isAnimating,
-                modifier = Modifier
-                    .size(bubbleSize)
-                    .clickable { onSwapMinimal() }
-            ) {
-                Box(
-                    modifier = Modifier.size(bubbleSize),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SecondaryBubbleIcon(
-                        activity = secondary,
-                        bitmapCache = bitmapCache,
-                        accentColor = secColor,
-                        isAnimating = isAnimating
-                    )
-                }
-            }
+        // Standard/LEFT_EDGE secondary bubble placed on the RIGHT
+        if (mode == IslandMode.MINIMAL && secondary != null && anchor != AnchorMode.RIGHT_EDGE) {
+            SecondaryBubblePill(secondary, settings, bitmapCache, isAnimating, onSwapMinimal)
+        }
+    }
+}
+
+@Composable
+private fun SecondaryBubblePill(
+    secondary: LiveActivity,
+    settings: AuraSettings,
+    bitmapCache: BitmapLruCache?,
+    isAnimating: Boolean,
+    onSwapMinimal: () -> Unit
+) {
+    val bubbleSize = max(settings.compactHeightDp, 38f).dp
+    val secColor = Color(secondary.accentColorArgb)
+    IslandSurface(
+        settings = settings,
+        accentColor = secColor,
+        cornerRadius = bubbleSize / 2f,
+        hasActiveContent = true,
+        isAnimating = isAnimating,
+        modifier = Modifier
+            .size(bubbleSize)
+            .clickable { onSwapMinimal() }
+    ) {
+        Box(modifier = Modifier.size(bubbleSize), contentAlignment = Alignment.Center) {
+            SecondaryBubbleIcon(secondary, bitmapCache, secColor, isAnimating)
         }
     }
 }
@@ -364,25 +531,16 @@ private fun CompactContent(
 ) {
     val accent = Color(activity.accentColorArgb)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         when (activity) {
             is LiveActivity.MediaActivity -> {
-                val artBitmap = bitmapCache?.get(activity.albumArtKey)
-                AvatarOrBadge(
-                    bitmap = artBitmap,
-                    fallbackIcon = Icons.Rounded.MusicNote,
-                    tint = accent,
-                    size = 24.dp,
-                    cornerRadius = 6.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                AvatarOrBadge(bitmapCache?.get(activity.albumArtKey), Icons.Rounded.MusicNote, accent, 24.dp, 6.dp)
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = activity.title,
+                    activity.title,
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -390,178 +548,116 @@ private fun CompactContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 AudioVisualizer(
                     isPlaying = activity.isPlaying && isAnimating,
                     accentColor = accent,
                     barCount = 5,
-                    modifier = Modifier
-                        .width(24.dp)
-                        .height(16.dp)
+                    modifier = Modifier.width(22.dp).height(15.dp)
                 )
             }
             is LiveActivity.ChargingActivity -> {
-                Icon(
-                    imageVector = Icons.Rounded.BatteryChargingFull,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "${activity.level}%",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
+                Icon(Icons.Rounded.BatteryChargingFull, null, tint = accent, modifier = Modifier.size(18.dp))
+                Text("${activity.level}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
                 ChargingIndicatorCanvas(
                     level = activity.level,
                     style = settings.chargingAnimationStyle,
                     accentColor = accent,
                     isCharging = activity.isCharging,
                     isAnimating = isAnimating,
-                    modifier = Modifier
-                        .width(34.dp)
-                        .height(16.dp)
+                    modifier = Modifier.width(32.dp).height(15.dp)
                 )
             }
             is LiveActivity.NotificationActivity -> {
-                val avatarBmp = if (settings.showAvatars) {
-                    bitmapCache?.get(activity.avatarKey) ?: bitmapCache?.get(activity.appIconKey)
-                } else {
-                    bitmapCache?.get(activity.appIconKey)
-                }
-                AvatarOrBadge(
-                    bitmap = avatarBmp,
-                    fallbackIcon = Icons.Rounded.Notifications,
-                    tint = accent,
-                    size = 24.dp,
-                    cornerRadius = 12.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                val bmp = if (settings.showAvatars) bitmapCache?.get(activity.avatarKey) ?: bitmapCache?.get(activity.appIconKey)
+                else bitmapCache?.get(activity.appIconKey)
+                AvatarOrBadge(bmp, Icons.Rounded.Notifications, accent, 22.dp, 11.dp)
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = activity.senderName ?: activity.groupName ?: activity.appName,
+                    activity.senderName ?: activity.groupName ?: activity.appName,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(accent, CircleShape)
-                )
+                Box(modifier = Modifier.size(7.dp).background(accent, CircleShape))
             }
             is LiveActivity.CallActivity -> {
-                Icon(
-                    imageVector = Icons.Rounded.Call,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.Call, null, tint = accent, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = activity.callerName,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                LiveElapsedText(
-                    startedAtElapsedMs = activity.startedAtElapsedMs,
-                    baseMs = 0L,
-                    isRunning = !activity.isIncoming && isAnimating,
-                    color = accent
-                )
+                Text(activity.callerName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                LiveElapsedText(activity.startedAtElapsedMs, 0L, !activity.isIncoming && isAnimating, accent, 11)
             }
             is LiveActivity.StopwatchActivity -> {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.Timer, null, tint = accent, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Kronometre",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                LiveElapsedText(
-                    startedAtElapsedMs = activity.startedAtElapsedMs,
-                    baseMs = activity.accumulatedMs,
-                    isRunning = activity.isRunning && isAnimating,
-                    color = accent
-                )
+                Text("Sayaç", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                LiveElapsedText(activity.startedAtElapsedMs, activity.accumulatedMs, activity.isRunning && isAnimating, accent, 11)
             }
             is LiveActivity.TimerActivity -> {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.Timer, null, tint = accent, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = activity.label,
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                LiveCountdownText(
-                    endAtElapsedMs = activity.endAtElapsedMs,
-                    pausedRemainingMs = activity.remainingMsWhenPaused,
-                    isRunning = activity.isRunning && isAnimating,
-                    color = accent
-                )
+                Text(activity.label, color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                LiveCountdownText(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning && isAnimating, accent, 11)
             }
             is LiveActivity.BluetoothActivity -> {
-                Icon(
-                    imageVector = Icons.Rounded.Bluetooth,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
+                BluetoothConnectBadge(activity.category, activity.batteryLevel, accent, isAnimating, size = 24.dp)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = activity.deviceName,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Text(activity.deviceName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 activity.batteryLevel?.let {
-                    Text(
-                        text = "$it%",
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("$it%", color = Color(0xFF30D158), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
             is LiveActivity.RingerModeActivity -> {
                 val (icon, label) = when (activity.mode) {
                     RingerState.SILENT -> Icons.Rounded.NotificationsOff to "Sessiz"
                     RingerState.VIBRATE -> Icons.Rounded.Vibration to "Titreşim"
-                    RingerState.NORMAL -> Icons.Rounded.VolumeUp to "Zil Açık"
+                    RingerState.NORMAL -> Icons.AutoMirrored.Rounded.VolumeUp to "Zil Açık"
                 }
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            is LiveActivity.FlashlightActivity -> {
+                Icon(Icons.Rounded.FlashlightOn, null, tint = accent, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (activity.isOn) "Fener Açık" else "Fener Kapalı", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            is LiveActivity.RecordingActivity -> {
+                Icon(Icons.Rounded.Mic, null, tint = accent, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(activity.label, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                LiveElapsedText(activity.startedAtElapsedMs, 0L, activity.isRecording && isAnimating, accent, 11)
+            }
+            is LiveActivity.LiveScoreActivity -> {
+                Icon(Icons.Rounded.SportsSoccer, null, tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("${activity.homeTeam} ${activity.homeScore}-${activity.awayScore} ${activity.awayTeam}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(activity.minuteText, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            is LiveActivity.NavigationActivity -> {
+                Icon(navIcon(activity.direction), null, tint = accent, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(activity.distanceText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(activity.etaText, color = accent, fontSize = 10.sp)
+            }
+            is LiveActivity.FaceIdActivity -> {
+                Icon(
+                    if (activity.status == FaceIdStatus.UNLOCKED) Icons.Rounded.CheckCircle else Icons.Rounded.Face,
+                    null, tint = accent, modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    if (activity.status == FaceIdStatus.UNLOCKED) "Kilit Açıldı" else "Yüz Tanıma",
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                )
             }
             is LiveActivity.QuickDockActivity -> {
-                Icon(Icons.Rounded.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Apps, null, tint = accent, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Hızlı Dock", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Hızlı Dock", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -577,21 +673,15 @@ private fun SecondaryBubbleIcon(
     when (activity) {
         is LiveActivity.MediaActivity -> {
             val bmp = bitmapCache?.get(activity.albumArtKey)
-            if (bmp != null) {
-                AvatarOrBadge(bmp, Icons.Rounded.MusicNote, accentColor, 26.dp, 13.dp)
-            } else {
-                AudioVisualizer(
-                    isPlaying = activity.isPlaying && isAnimating,
-                    accentColor = accentColor,
-                    barCount = 3,
-                    modifier = Modifier.size(width = 18.dp, height = 14.dp)
-                )
-            }
+            if (bmp != null) AvatarOrBadge(bmp, Icons.Rounded.MusicNote, accentColor, 26.dp, 13.dp)
+            else AudioVisualizer(activity.isPlaying && isAnimating, accentColor, 3, Modifier.size(18.dp, 14.dp))
         }
-        is LiveActivity.ChargingActivity -> Icon(Icons.Rounded.BatteryChargingFull, null, tint = accentColor, modifier = Modifier.size(20.dp))
-        is LiveActivity.TimerActivity, is LiveActivity.StopwatchActivity -> Icon(Icons.Rounded.Timer, null, tint = accentColor, modifier = Modifier.size(20.dp))
-        is LiveActivity.CallActivity -> Icon(Icons.Rounded.Call, null, tint = accentColor, modifier = Modifier.size(20.dp))
-        else -> Icon(Icons.Rounded.Notifications, null, tint = accentColor, modifier = Modifier.size(20.dp))
+        is LiveActivity.ChargingActivity -> Icon(Icons.Rounded.BatteryChargingFull, null, tint = accentColor, modifier = Modifier.size(19.dp))
+        is LiveActivity.TimerActivity, is LiveActivity.StopwatchActivity -> Icon(Icons.Rounded.Timer, null, tint = accentColor, modifier = Modifier.size(19.dp))
+        is LiveActivity.CallActivity -> Icon(Icons.Rounded.Call, null, tint = accentColor, modifier = Modifier.size(19.dp))
+        is LiveActivity.BluetoothActivity -> BluetoothConnectBadge(activity.category, activity.batteryLevel, accentColor, isAnimating, 26.dp)
+        is LiveActivity.FlashlightActivity -> Icon(Icons.Rounded.FlashlightOn, null, tint = accentColor, modifier = Modifier.size(19.dp))
+        else -> Icon(Icons.Rounded.Notifications, null, tint = accentColor, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -602,6 +692,7 @@ private fun ExpandedContent(
     uiState: IslandUiState,
     bitmapCache: BitmapLruCache?,
     isAnimating: Boolean,
+    onInteraction: () -> Unit,
     onCollapse: () -> Unit,
     onDismiss: (String) -> Unit,
     onMediaPlayPause: () -> Unit,
@@ -611,6 +702,8 @@ private fun ExpandedContent(
     onOpenMediaApp: () -> Unit,
     onOpenNotification: (String) -> Unit,
     onNotificationAction: (String, Int) -> Unit,
+    onQuickReplySend: (String, String) -> Unit,
+    onReplyFocusChanged: (Boolean) -> Unit,
     onAnswerCall: (String) -> Unit,
     onDeclineCall: (String) -> Unit,
     onToggleStopwatch: () -> Unit,
@@ -621,12 +714,15 @@ private fun ExpandedContent(
     onLaunchApp: (String) -> Unit
 ) {
     val accent = Color(activity.accentColorArgb)
+    val glassPillButtons = settings.cardTheme == CardThemeStyle.CUSTOM_STUDIO && settings.customDesign.glassRimGlowEnabled
 
     when (activity) {
         is LiveActivity.MediaActivity -> ExpandedMediaView(
             activity = activity,
             bitmapCache = bitmapCache,
             accent = accent,
+            squigglyEnabled = settings.squigglySeekbar,
+            glassButtons = glassPillButtons,
             isAnimating = isAnimating,
             onOpenApp = onOpenMediaApp,
             onPlayPause = onMediaPlayPause,
@@ -639,87 +735,134 @@ private fun ExpandedContent(
             settings = settings,
             bitmapCache = bitmapCache,
             accent = accent,
+            onInteraction = onInteraction,
             onOpen = { onOpenNotification(activity.key) },
             onAction = { idx -> onNotificationAction(activity.key, idx) },
+            onQuickReplySend = { txt -> onQuickReplySend(activity.key, txt) },
+            onReplyFocusChanged = onReplyFocusChanged,
             onDismiss = { onDismiss(activity.id) }
         )
         is LiveActivity.ChargingActivity -> ExpandedChargingView(
             activity = activity,
             style = settings.chargingAnimationStyle,
+            showDetails = settings.showChargingDetails,
             accent = accent,
             isAnimating = isAnimating
         )
-        is LiveActivity.CallActivity -> ExpandedCallView(
-            activity = activity,
-            bitmapCache = bitmapCache,
-            accent = accent,
-            isAnimating = isAnimating,
-            onAnswer = { onAnswerCall(activity.key) },
-            onDecline = { onDeclineCall(activity.key) }
-        )
-        is LiveActivity.StopwatchActivity -> ExpandedStopwatchView(
-            activity = activity,
-            accent = accent,
-            isAnimating = isAnimating,
-            onToggle = onToggleStopwatch,
-            onReset = onResetStopwatch
-        )
-        is LiveActivity.TimerActivity -> ExpandedTimerView(
-            activity = activity,
-            accent = accent,
-            isAnimating = isAnimating,
-            onToggle = onToggleTimer,
-            onReset = onResetTimer
-        )
-        is LiveActivity.QuickDockActivity -> ExpandedQuickDockView(
-            settings = settings,
-            uiState = uiState,
-            onCollapse = onCollapse,
-            onQuickToolClick = onQuickToolClick,
-            onLaunchApp = onLaunchApp
-        )
+        is LiveActivity.CallActivity -> ExpandedCallView(activity, bitmapCache, accent, isAnimating, { onAnswerCall(activity.key) }, { onDeclineCall(activity.key) })
+        is LiveActivity.StopwatchActivity -> ExpandedStopwatchView(activity, accent, isAnimating, onToggleStopwatch, onResetStopwatch)
+        is LiveActivity.TimerActivity -> ExpandedTimerView(activity, accent, isAnimating, onToggleTimer, onResetTimer)
+        is LiveActivity.QuickDockActivity -> ExpandedQuickDockView(settings, uiState, onCollapse, onQuickToolClick, onLaunchApp)
         is LiveActivity.BluetoothActivity -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(accent.copy(alpha = 0.2f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Bluetooth, null, tint = accent, modifier = Modifier.size(24.dp))
-            }
+            BluetoothConnectBadge(activity.category, activity.batteryLevel, accent, isAnimating, size = 56.dp)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(activity.deviceName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (activity.isConnected) "Bağlandı" else "Bağlantı kesildi",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 12.sp
-                )
+                Text(activity.brand.displayName, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(activity.deviceName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (activity.isConnected) "Bağlandı" else "Bağlantı kesildi", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                BluetoothBatterySplitRow(activity.leftBattery, activity.rightBattery, activity.caseBattery)
             }
             activity.batteryLevel?.let {
-                Text("$it%", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("$it%", color = Color(0xFF30D158), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
         is LiveActivity.RingerModeActivity -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             val (icon, title) = when (activity.mode) {
                 RingerState.SILENT -> Icons.Rounded.NotificationsOff to "Sessiz Mod"
                 RingerState.VIBRATE -> Icons.Rounded.Vibration to "Titreşim Modu"
-                RingerState.NORMAL -> Icons.Rounded.VolumeUp to "Zil Sesi Açık"
+                RingerState.NORMAL -> Icons.AutoMirrored.Rounded.VolumeUp to "Zil Sesi Açık"
             }
             Icon(icon, null, tint = accent, modifier = Modifier.size(28.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        is LiveActivity.FlashlightActivity -> Row(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(46.dp).background(accent.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.FlashlightOn, null, tint = accent, modifier = Modifier.size(26.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("El Feneri", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (activity.isOn) "Açık · Kapatmak için dokunun" else "Kapalı", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+            }
+            IconButton(
+                onClick = { onQuickToolClick(QuickToolType.FLASHLIGHT) },
+                modifier = Modifier.size(40.dp).background(accent, CircleShape)
+            ) {
+                Icon(Icons.Rounded.Close, null, tint = Color.Black)
+            }
+        }
+        is LiveActivity.RecordingActivity -> Row(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(46.dp).background(accent.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Mic, null, tint = accent, modifier = Modifier.size(24.dp))
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(activity.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                LiveElapsedText(activity.startedAtElapsedMs, 0L, activity.isRecording && isAnimating, accent, 20)
+            }
+            AudioVisualizer(activity.isRecording && isAnimating, accent, 5, Modifier.size(34.dp, 24.dp))
+        }
+        is LiveActivity.LiveScoreActivity -> Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(activity.homeTeam, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(activity.league, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${activity.homeScore} : ${activity.awayScore}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.2f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    Text(activity.minuteText, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(activity.awayTeam, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("CANLI", color = Color(0xFFFF453A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        is LiveActivity.NavigationActivity -> Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(48.dp).background(accent.copy(alpha = 0.2f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Icon(navIcon(activity.direction), null, tint = accent, modifier = Modifier.size(30.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(activity.distanceText, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(activity.maneuverText, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(activity.etaText, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        is LiveActivity.FaceIdActivity -> Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                if (activity.status == FaceIdStatus.UNLOCKED) Icons.Rounded.CheckCircle else Icons.Rounded.Face,
+                null, tint = accent, modifier = Modifier.size(48.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                if (activity.status == FaceIdStatus.UNLOCKED) "Kilit Açıldı" else "Yüz Doğrulanıyor...",
+                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -729,6 +872,8 @@ private fun ExpandedMediaView(
     activity: LiveActivity.MediaActivity,
     bitmapCache: BitmapLruCache?,
     accent: Color,
+    squigglyEnabled: Boolean,
+    glassButtons: Boolean,
     isAnimating: Boolean,
     onOpenApp: () -> Unit,
     onPlayPause: () -> Unit,
@@ -740,7 +885,6 @@ private fun ExpandedMediaView(
         mutableLongStateOf(activity.positionMs)
     }
 
-    // Update seekbar progress smoothly ONLY while expanded & playing (stopped immediately on collapse/pause)
     LaunchedEffect(activity.isPlaying, isAnimating, activity.positionMs, activity.positionUpdatedAtElapsedMs) {
         while (activity.isPlaying && isAnimating && activity.durationMs > 0L) {
             val delta = (SystemClock.elapsedRealtime() - activity.positionUpdatedAtElapsedMs).coerceAtLeast(0L)
@@ -749,98 +893,48 @@ private fun ExpandedMediaView(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenApp() },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AvatarOrBadge(
-                bitmap = bitmapCache?.get(activity.albumArtKey),
-                fallbackIcon = Icons.Rounded.MusicNote,
-                tint = accent,
-                size = 54.dp,
-                cornerRadius = 14.dp
-            )
+    val buttonBg = if (glassButtons) Color.White.copy(alpha = 0.16f) else accent.copy(alpha = 0.24f)
+    val buttonBorder = if (glassButtons) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape) else Modifier
+
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().clickable { onOpenApp() }, verticalAlignment = Alignment.CenterVertically) {
+            AvatarOrBadge(bitmapCache?.get(activity.albumArtKey), Icons.Rounded.MusicNote, accent, 54.dp, 14.dp)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = activity.title,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = activity.artist,
-                    color = Color.White.copy(alpha = 0.68f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(activity.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(activity.artist, color = Color.White.copy(alpha = 0.68f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            AudioVisualizer(
-                isPlaying = activity.isPlaying && isAnimating,
-                accentColor = accent,
-                barCount = 5,
-                modifier = Modifier
-                    .width(28.dp)
-                    .height(22.dp)
-            )
+            AudioVisualizer(activity.isPlaying && isAnimating, accent, 5, Modifier.width(28.dp).height(22.dp))
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
+        Spacer(modifier = Modifier.height(8.dp))
         val duration = activity.durationMs.coerceAtLeast(1L)
-        Slider(
-            value = (currentPos.toFloat() / duration.toFloat()).coerceIn(0f, 1f),
-            onValueChange = { fraction -> currentPos = (fraction * duration).toLong() },
-            onValueChangeFinished = { onSeek(currentPos) },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = accent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-            ),
-            modifier = Modifier.height(22.dp)
+        SquigglySeekbar(
+            progress = (currentPos.toFloat() / duration.toFloat()).coerceIn(0f, 1f),
+            isPlaying = activity.isPlaying && isAnimating,
+            squigglyEnabled = squigglyEnabled,
+            accentColor = accent,
+            onSeek = { frac -> currentPos = (frac * duration).toLong() },
+            onSeekFinished = { onSeek(currentPos) }
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDuration(currentPos), color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
             Text(formatDuration(activity.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Prev", tint = Color.White, modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.SkipPrevious, "Prev", tint = Color.White, modifier = Modifier.size(30.dp))
             }
             IconButton(
                 onClick = onPlayPause,
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(accent.copy(alpha = 0.25f), CircleShape)
+                modifier = Modifier.size(44.dp).background(buttonBg, CircleShape).then(buttonBorder)
             ) {
-                Icon(
-                    imageVector = if (activity.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = "Play/Pause",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
+                Icon(if (activity.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(28.dp))
             }
             IconButton(onClick = onNext) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
     }
@@ -852,66 +946,83 @@ private fun ExpandedNotificationView(
     settings: AuraSettings,
     bitmapCache: BitmapLruCache?,
     accent: Color,
+    onInteraction: () -> Unit,
     onOpen: () -> Unit,
     onAction: (Int) -> Unit,
+    onQuickReplySend: (String) -> Unit,
+    onReplyFocusChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val avatarBmp = if (settings.showAvatars) {
-        bitmapCache?.get(activity.avatarKey) ?: bitmapCache?.get(activity.appIconKey)
-    } else {
-        bitmapCache?.get(activity.appIconKey)
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpen() }
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
+    val avatarBmp = if (settings.showAvatars) bitmapCache?.get(activity.avatarKey) ?: bitmapCache?.get(activity.appIconKey)
+    else bitmapCache?.get(activity.appIconKey)
+    var replyText by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxWidth().clickable { onOpen() }.padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AvatarOrBadge(
-                    bitmap = avatarBmp,
-                    fallbackIcon = Icons.Rounded.Notifications,
-                    tint = accent,
-                    size = 46.dp,
-                    cornerRadius = 23.dp
-                )
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .align(Alignment.BottomEnd)
-                        .background(accent, CircleShape)
-                )
+                AvatarOrBadge(avatarBmp, Icons.Rounded.Notifications, accent, 44.dp, 22.dp)
+                Box(modifier = Modifier.size(13.dp).align(Alignment.BottomEnd).background(accent, CircleShape))
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = buildString {
+                    buildString {
                         append(activity.senderName ?: activity.appName)
                         if (activity.isGroup && !activity.groupName.isNullOrBlank()) {
                             append(" · ")
                             append(activity.groupName)
                         }
                     },
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = activity.messageText,
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(activity.messageText, color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, "Close", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
         }
-        if (activity.actionLabels.isNotEmpty()) {
+        if (settings.enableInlineQuickReply && activity.hasQuickReply) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (replyText.isEmpty()) {
+                        Text("Hızlı yanıt yaz...", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+                    }
+                    BasicTextField(
+                        value = replyText,
+                        onValueChange = { replyText = it; onInteraction() },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                        cursorBrush = SolidColor(accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { onReplyFocusChanged(it.isFocused) }
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(accent, CircleShape)
+                        .clickable {
+                            if (replyText.isNotBlank()) {
+                                onQuickReplySend(replyText)
+                                replyText = ""
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, "Send", tint = Color.Black, modifier = Modifier.size(15.dp))
+                }
+            }
+        } else if (activity.actionLabels.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 activity.actionLabels.forEachIndexed { idx, label ->
@@ -934,57 +1045,53 @@ private fun ExpandedNotificationView(
 private fun ExpandedChargingView(
     activity: LiveActivity.ChargingActivity,
     style: com.auraisland.core.model.ChargingAnimationStyle,
+    showDetails: Boolean,
     accent: Color,
     isAnimating: Boolean
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = when {
+                when {
                     activity.isLowBattery && !activity.isCharging -> "Düşük Pil Uyarısı"
                     activity.isFastCharging -> "Hızlı Şarj Oluyor"
                     activity.isCharging -> "Şarj Oluyor"
                     else -> "Pil Durumu"
                 },
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium
             )
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = "${activity.level}%",
-                    color = accent,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("${activity.level}%", color = accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 activity.estimatedWatts?.let { watts ->
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${watts}W",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 5.dp)
-                    )
+                    Text("${watts}W", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
+                }
+            }
+            if (showDetails && (activity.voltageMv != null || activity.temperatureTenthsC != null)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    activity.voltageMv?.let { mv ->
+                        Text("%.2f V".format(mv / 1000f), color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                    }
+                    activity.temperatureTenthsC?.let { tc ->
+                        Text("%.1f °C".format(tc / 10f), color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                    }
+                    activity.currentMa?.let { ma ->
+                        Text("${ma} mA", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                    }
                 }
             }
         }
-
         ChargingIndicatorCanvas(
             level = activity.level,
             style = style,
             accentColor = accent,
             isCharging = activity.isCharging,
             isAnimating = isAnimating,
-            modifier = Modifier
-                .width(74.dp)
-                .height(44.dp)
+            modifier = Modifier.width(74.dp).height(44.dp)
         )
     }
 }
@@ -998,47 +1105,23 @@ private fun ExpandedCallView(
     onAnswer: () -> Unit,
     onDecline: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AvatarOrBadge(
-            bitmap = bitmapCache?.get(activity.avatarKey),
-            fallbackIcon = Icons.Rounded.Call,
-            tint = accent,
-            size = 48.dp,
-            cornerRadius = 24.dp
-        )
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        AvatarOrBadge(bitmapCache?.get(activity.avatarKey), Icons.Rounded.Call, accent, 48.dp, 24.dp)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(activity.callerName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (activity.isIncoming) {
-                Text(activity.subtitle, color = accent, fontSize = 12.sp)
-            } else {
-                LiveElapsedText(activity.startedAtElapsedMs, 0L, isAnimating, accent)
-            }
+            if (activity.isIncoming) Text(activity.subtitle, color = accent, fontSize = 12.sp)
+            else LiveElapsedText(activity.startedAtElapsedMs, 0L, isAnimating, accent)
         }
         if (activity.canDecline) {
-            IconButton(
-                onClick = onDecline,
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Color(0xFFFF3B30), CircleShape)
-            ) {
-                Icon(Icons.Rounded.CallEnd, contentDescription = "Decline", tint = Color.White)
+            IconButton(onClick = onDecline, modifier = Modifier.size(44.dp).background(Color(0xFFFF3B30), CircleShape)) {
+                Icon(Icons.Rounded.CallEnd, "Decline", tint = Color.White)
             }
         }
         if (activity.canAnswer) {
             Spacer(modifier = Modifier.width(10.dp))
-            IconButton(
-                onClick = onAnswer,
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Color(0xFF34C759), CircleShape)
-            ) {
-                Icon(Icons.Rounded.Call, contentDescription = "Answer", tint = Color.White)
+            IconButton(onClick = onAnswer, modifier = Modifier.size(44.dp).background(Color(0xFF34C759), CircleShape)) {
+                Icon(Icons.Rounded.Call, "Answer", tint = Color.White)
             }
         }
     }
@@ -1052,42 +1135,17 @@ private fun ExpandedStopwatchView(
     onToggle: () -> Unit,
     onReset: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text("Kronometre", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-            LiveElapsedText(
-                startedAtElapsedMs = activity.startedAtElapsedMs,
-                baseMs = activity.accumulatedMs,
-                isRunning = activity.isRunning && isAnimating,
-                color = accent,
-                fontSizeSp = 28
-            )
+            LiveElapsedText(activity.startedAtElapsedMs, activity.accumulatedMs, activity.isRunning && isAnimating, accent, 28)
         }
-        IconButton(
-            onClick = onToggle,
-            modifier = Modifier
-                .size(44.dp)
-                .background(accent.copy(alpha = 0.25f), CircleShape)
-        ) {
-            Icon(
-                if (activity.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Start/Pause",
-                tint = accent
-            )
+        IconButton(onClick = onToggle, modifier = Modifier.size(44.dp).background(accent.copy(alpha = 0.25f), CircleShape)) {
+            Icon(if (activity.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Start/Pause", tint = accent)
         }
         Spacer(modifier = Modifier.width(8.dp))
-        IconButton(
-            onClick = onReset,
-            modifier = Modifier
-                .size(44.dp)
-                .background(Color.White.copy(alpha = 0.14f), CircleShape)
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = "Reset", tint = Color.White)
+        IconButton(onClick = onReset, modifier = Modifier.size(44.dp).background(Color.White.copy(alpha = 0.14f), CircleShape)) {
+            Icon(Icons.Rounded.Refresh, "Reset", tint = Color.White)
         }
     }
 }
@@ -1100,42 +1158,17 @@ private fun ExpandedTimerView(
     onToggle: () -> Unit,
     onReset: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(activity.label, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-            LiveCountdownText(
-                endAtElapsedMs = activity.endAtElapsedMs,
-                pausedRemainingMs = activity.remainingMsWhenPaused,
-                isRunning = activity.isRunning && isAnimating,
-                color = accent,
-                fontSizeSp = 28
-            )
+            LiveCountdownText(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning && isAnimating, accent, 28)
         }
-        IconButton(
-            onClick = onToggle,
-            modifier = Modifier
-                .size(44.dp)
-                .background(accent.copy(alpha = 0.25f), CircleShape)
-        ) {
-            Icon(
-                if (activity.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Pause/Resume",
-                tint = accent
-            )
+        IconButton(onClick = onToggle, modifier = Modifier.size(44.dp).background(accent.copy(alpha = 0.25f), CircleShape)) {
+            Icon(if (activity.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Pause/Resume", tint = accent)
         }
         Spacer(modifier = Modifier.width(8.dp))
-        IconButton(
-            onClick = onReset,
-            modifier = Modifier
-                .size(44.dp)
-                .background(Color.White.copy(alpha = 0.14f), CircleShape)
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Stop", tint = Color.White)
+        IconButton(onClick = onReset, modifier = Modifier.size(44.dp).background(Color.White.copy(alpha = 0.14f), CircleShape)) {
+            Icon(Icons.Rounded.Close, "Stop", tint = Color.White)
         }
     }
 }
@@ -1149,30 +1182,15 @@ private fun ExpandedQuickDockView(
     onLaunchApp: (String) -> Unit
 ) {
     val context = LocalContext.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Hızlı Dock", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             IconButton(onClick = onCollapse, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, "Close", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-
-        // Quick Tools row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             settings.quickDockTools.forEach { tool ->
                 val isActive = when (tool) {
                     QuickToolType.FLASHLIGHT -> uiState.isTorchOn
@@ -1184,9 +1202,8 @@ private fun ExpandedQuickDockView(
                     QuickToolType.CAMERA -> Triple(Icons.Rounded.CameraAlt, "Kamera", Color(0xFF0A84FF))
                     QuickToolType.STOPWATCH -> Triple(Icons.Rounded.Timer, "Sayaç", Color(0xFFFF9F0A))
                     QuickToolType.RINGER_MODE -> Triple(
-                        if (uiState.ringerState == RingerState.SILENT) Icons.Rounded.NotificationsOff else Icons.Rounded.VolumeUp,
-                        "Ses",
-                        Color(0xFFFF453A)
+                        if (uiState.ringerState == RingerState.SILENT) Icons.Rounded.NotificationsOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        "Ses", Color(0xFFFF453A)
                     )
                     QuickToolType.CALCULATOR -> Triple(Icons.Rounded.Calculate, "Hesap", Color(0xFF30D158))
                     QuickToolType.NOTES -> Triple(Icons.Rounded.Description, "Not", Color(0xFFBF5AF2))
@@ -1194,58 +1211,32 @@ private fun ExpandedQuickDockView(
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onQuickToolClick(tool) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { onQuickToolClick(tool) }.padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(
-                                if (isActive) color else color.copy(alpha = 0.22f),
-                                CircleShape
-                            ),
+                        modifier = Modifier.size(44.dp).background(if (isActive) color else color.copy(alpha = 0.22f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            icon,
-                            contentDescription = label,
-                            tint = if (isActive) Color.Black else color,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Icon(icon, label, tint = if (isActive) Color.Black else color, modifier = Modifier.size(22.dp))
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(10.dp))
-
-        // User-selected pinned apps row
         if (settings.quickDockApps.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 settings.quickDockApps.forEach { pkg ->
                     val label = remember(pkg) {
                         try {
-                            val info = context.packageManager.getApplicationInfo(pkg, 0)
-                            context.packageManager.getApplicationLabel(info).toString()
+                            context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
                         } catch (_: Throwable) {
                             pkg.substringAfterLast('.')
                         }
                     }
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable { onLaunchApp(pkg) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.14f)).clickable { onLaunchApp(pkg) }.padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
@@ -1253,14 +1244,19 @@ private fun ExpandedQuickDockView(
             }
         } else {
             Text(
-                text = "Ayarlar > Jestler ve Hızlı Dock bölümünden uygulama ekleyebilirsiniz.",
-                color = Color.White.copy(alpha = 0.52f),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                "Modüller > Dock kısayolları bölümünden uygulama ekleyebilirsiniz.",
+                color = Color.White.copy(alpha = 0.52f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
+}
+
+private fun navIcon(direction: NavDirection): ImageVector = when (direction) {
+    NavDirection.LEFT -> Icons.AutoMirrored.Rounded.ArrowBack
+    NavDirection.RIGHT -> Icons.AutoMirrored.Rounded.ArrowForward
+    NavDirection.UTURN -> Icons.Rounded.UTurnLeft
+    NavDirection.ARRIVED -> Icons.Rounded.Flag
+    NavDirection.STRAIGHT -> Icons.Rounded.ArrowUpward
 }
 
 @Composable
@@ -1273,44 +1269,18 @@ private fun AvatarOrBadge(
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     if (bitmap != null && !bitmap.isRecycled) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size)
-                .clip(shape)
-        )
+        Image(bitmap = bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(shape))
     } else {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .background(tint.copy(alpha = 0.24f), shape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = fallbackIcon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(size * 0.55f)
-            )
+        Box(modifier = Modifier.size(size).background(tint.copy(alpha = 0.24f), shape), contentAlignment = Alignment.Center) {
+            Icon(fallbackIcon, null, tint = tint, modifier = Modifier.size(size * 0.55f))
         }
     }
 }
 
 @Composable
-private fun LiveElapsedText(
-    startedAtElapsedMs: Long,
-    baseMs: Long,
-    isRunning: Boolean,
-    color: Color,
-    fontSizeSp: Int = 12
-) {
+private fun LiveElapsedText(startedAtElapsedMs: Long, baseMs: Long, isRunning: Boolean, color: Color, fontSizeSp: Int = 12) {
     var displayMs by remember(startedAtElapsedMs, baseMs, isRunning) {
-        mutableLongStateOf(
-            if (isRunning) baseMs + (SystemClock.elapsedRealtime() - startedAtElapsedMs).coerceAtLeast(0L)
-            else baseMs
-        )
+        mutableLongStateOf(if (isRunning) baseMs + (SystemClock.elapsedRealtime() - startedAtElapsedMs).coerceAtLeast(0L) else baseMs)
     }
     LaunchedEffect(startedAtElapsedMs, baseMs, isRunning) {
         while (isRunning) {
@@ -1318,28 +1288,13 @@ private fun LiveElapsedText(
             delay(1000L)
         }
     }
-    Text(
-        text = formatDuration(displayMs),
-        color = color,
-        fontSize = fontSizeSp.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace
-    )
+    Text(formatDuration(displayMs), color = color, fontSize = fontSizeSp.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
 }
 
 @Composable
-private fun LiveCountdownText(
-    endAtElapsedMs: Long,
-    pausedRemainingMs: Long,
-    isRunning: Boolean,
-    color: Color,
-    fontSizeSp: Int = 12
-) {
+private fun LiveCountdownText(endAtElapsedMs: Long, pausedRemainingMs: Long, isRunning: Boolean, color: Color, fontSizeSp: Int = 12) {
     var remainingMs by remember(endAtElapsedMs, pausedRemainingMs, isRunning) {
-        mutableLongStateOf(
-            if (isRunning) (endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            else pausedRemainingMs
-        )
+        mutableLongStateOf(if (isRunning) (endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else pausedRemainingMs)
     }
     LaunchedEffect(endAtElapsedMs, pausedRemainingMs, isRunning) {
         while (isRunning) {
@@ -1347,13 +1302,7 @@ private fun LiveCountdownText(
             delay(500L)
         }
     }
-    Text(
-        text = formatDuration(remainingMs),
-        color = color,
-        fontSize = fontSizeSp.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace
-    )
+    Text(formatDuration(remainingMs), color = color, fontSize = fontSizeSp.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
 }
 
 private fun formatDuration(ms: Long): String {
@@ -1361,9 +1310,5 @@ private fun formatDuration(ms: Long): String {
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L
     val seconds = totalSeconds % 60L
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%02d:%02d".format(minutes, seconds)
-    }
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
 }

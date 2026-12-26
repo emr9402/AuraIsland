@@ -1,5 +1,6 @@
 package com.auraisland.presets.model
 
+import com.auraisland.core.model.AnchorMode
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,6 +21,9 @@ data class DevicePreset(
     val modelName: String,
     val modelPatterns: List<String> = emptyList(),
     val cutoutType: CutoutType = CutoutType.CENTER_PUNCH_HOLE,
+    val anchorMode: AnchorMode = AnchorMode.CENTER,
+    val edgeMarginDp: Float = 12f,
+    val cutoutWidthDp: Float = 36f,
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 9f,
     val compactWidthDp: Float = 126f,
@@ -29,6 +33,9 @@ data class DevicePreset(
 )
 
 data class CutoutGeometry(
+    val anchorMode: AnchorMode,
+    val edgeMarginDp: Float,
+    val cutoutWidthDp: Float,
     val offsetXDp: Float,
     val offsetYDp: Float,
     val compactWidthDp: Float,

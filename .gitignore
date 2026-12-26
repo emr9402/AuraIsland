@@ -9,6 +9,7 @@ captures/
 
 # Local distributable APK artifacts
 dist/*.apk
+dist/*.idsig
 
 # IDE files
 .idea/

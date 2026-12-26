@@ -23,7 +23,8 @@ class MediaSessionMonitor(
     private val context: Context,
     private val stateEngine: IslandStateEngine,
     private val bitmapCache: BitmapLruCache,
-    private val isEnabledProvider: () -> Boolean
+    private val isEnabledProvider: () -> Boolean,
+    private val keepWhenPausedProvider: () -> Boolean = { true }
 ) {
     private val sessionManager: MediaSessionManager? =
         context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
@@ -258,7 +259,8 @@ class MediaSessionMonitor(
         )
 
         if (activity != null) {
-            stateEngine.postActivity(activity)
+            val autoDismiss = if (!isPlaying && !keepWhenPausedProvider()) 15_000L else null
+            stateEngine.postActivity(activity, autoDismissAfterMs = autoDismiss)
         } else {
             stateEngine.removeActivity("media")
         }

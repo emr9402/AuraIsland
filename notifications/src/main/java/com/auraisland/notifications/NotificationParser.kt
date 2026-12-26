@@ -27,10 +27,12 @@ object NotificationFilter {
         isOngoing: Boolean,
         isCallCategory: Boolean,
         isMediaCategory: Boolean,
-        hasTitleOrText: Boolean
+        hasTitleOrText: Boolean,
+        excludedPackages: Set<String> = emptySet()
     ): Boolean {
         if (packageName == selfPackageName) return true
         if (packageName == "android" || packageName == "com.android.systemui") return true
+        if (excludedPackages.contains(packageName)) return true
         if (isGroupSummary) return true
         if (isMediaCategory) return true // Handled richly by MediaSessionMonitor
         if (isOngoing && !isCallCategory) return true
@@ -58,7 +60,11 @@ class NotificationParser(
 ) {
     private val packageManager: PackageManager = context.packageManager
 
-    fun parse(sbn: StatusBarNotification, loadAvatars: Boolean = true): LiveActivity? {
+    fun parse(
+        sbn: StatusBarNotification,
+        loadAvatars: Boolean = true,
+        excludedPackages: Set<String> = emptySet()
+    ): LiveActivity? {
         val notification = sbn.notification ?: return null
         val extras = notification.extras ?: return null
         val pkg = sbn.packageName ?: return null
@@ -80,7 +86,8 @@ class NotificationParser(
                 isOngoing = isOngoing,
                 isCallCategory = isCall,
                 isMediaCategory = isMedia,
-                hasTitleOrText = title.isNotEmpty() || text.isNotEmpty() || bigText.isNotEmpty()
+                hasTitleOrText = title.isNotEmpty() || text.isNotEmpty() || bigText.isNotEmpty(),
+                excludedPackages = excludedPackages
             )
         ) {
             return null
@@ -136,16 +143,21 @@ class NotificationParser(
             }
         }
 
-        // Store PendingIntents cleanly in memory
+        // Store PendingIntents & RemoteInput cleanly in memory
         val actions = notification.actions?.toList().orEmpty()
         var answerIntent: android.app.PendingIntent? = null
         var declineIntent: android.app.PendingIntent? = null
+        var replyAction: Pair<android.app.PendingIntent, android.app.RemoteInput>? = null
         val normalActionLabels = mutableListOf<String>()
         val normalActionIntents = mutableListOf<android.app.PendingIntent>()
 
         actions.forEach { action ->
             val label = action.title?.toString()?.trim().orEmpty()
             val intent = action.actionIntent
+            val remoteInput = action.remoteInputs?.firstOrNull()
+            if (intent != null && remoteInput != null && replyAction == null) {
+                replyAction = intent to remoteInput
+            }
             if (intent != null && label.isNotEmpty()) {
                 if (isCall && answerIntent == null && NotificationFilter.isAnswerActionLabel(label)) {
                     answerIntent = intent
@@ -164,7 +176,8 @@ class NotificationParser(
                 contentIntent = notification.contentIntent,
                 actionIntents = normalActionIntents,
                 answerIntent = answerIntent,
-                declineIntent = declineIntent
+                declineIntent = declineIntent,
+                replyAction = replyAction
             )
         )
 

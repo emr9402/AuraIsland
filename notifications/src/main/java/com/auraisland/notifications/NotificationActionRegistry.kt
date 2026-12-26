@@ -1,11 +1,15 @@
 package com.auraisland.notifications
 
 import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * In-memory registry holding PendingIntents for active notification and call actions.
- * Cleaned up immediately when notifications are removed or dismissed.
+ * In-memory registry holding PendingIntents and RemoteInput for active notifications,
+ * inline quick reply (WhatsApp/Telegram/SMS), and direct call answer/decline.
  */
 class NotificationActionRegistry {
 
@@ -13,7 +17,8 @@ class NotificationActionRegistry {
         val contentIntent: PendingIntent? = null,
         val actionIntents: List<PendingIntent> = emptyList(),
         val answerIntent: PendingIntent? = null,
-        val declineIntent: PendingIntent? = null
+        val declineIntent: PendingIntent? = null,
+        val replyAction: Pair<PendingIntent, RemoteInput>? = null
     )
 
     private val registry = ConcurrentHashMap<String, StoredActions>()
@@ -50,6 +55,24 @@ class NotificationActionRegistry {
         val intent = registry[notificationKey]?.actionIntents?.getOrNull(index) ?: return false
         return try {
             intent.send()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun sendQuickReply(context: Context, notificationKey: String, replyText: String): Boolean {
+        val text = replyText.trim()
+        if (text.isEmpty()) return false
+        val pair = registry[notificationKey]?.replyAction ?: return false
+        val (pendingIntent, remoteInput) = pair
+        return try {
+            val fillInIntent = Intent()
+            val results = Bundle().apply {
+                putCharSequence(remoteInput.resultKey, text)
+            }
+            RemoteInput.addResultsToIntent(arrayOf(remoteInput), fillInIntent, results)
+            pendingIntent.send(context, 0, fillInIntent)
             true
         } catch (_: Throwable) {
             false

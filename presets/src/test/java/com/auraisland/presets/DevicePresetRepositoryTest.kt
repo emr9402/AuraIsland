@@ -1,5 +1,6 @@
 package com.auraisland.presets
 
+import com.auraisland.core.model.AnchorMode
 import com.auraisland.presets.model.CutoutType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,20 +21,28 @@ class DevicePresetRepositoryTest {
     }
 
     @Test
-    fun devicePresetsJson_containsAtLeast45ValidEntries() {
+    fun devicePresetsJson_containsAtLeast50ValidEntries() {
         val repo = loadRepo()
         val all = repo.getAllPresets()
-        assertTrue("Expected >= 45 presets, got ${all.size}", all.size >= 45)
+        assertTrue("Expected >= 50 presets, got ${all.size}", all.size >= 50)
         all.forEach { preset ->
             assertTrue("Width must be positive for ${preset.id}", preset.compactWidthDp > 60f)
             assertTrue("Height must be positive for ${preset.id}", preset.compactHeightDp >= 28f)
             assertTrue("Corner radius must be positive for ${preset.id}", preset.cornerRadiusDp >= 12f)
+            assertTrue("Cutout width must be positive for ${preset.id}", preset.cutoutWidthDp >= 20f)
         }
     }
 
     @Test
-    fun matchCurrentDevice_matchesSamsungHuaweiXiaomiPixelHonor() {
+    fun matchCurrentDevice_matchesSamsungA17A36P40Mate60XiaomiPixelHonor() {
         val repo = loadRepo()
+
+        assertEquals("samsung_a17_5g", repo.matchCurrentDevice("samsung", "SM-A176B").id)
+        assertEquals("samsung_a36_5g", repo.matchCurrentDevice("samsung", "SM-A366B").id)
+        val p40 = repo.matchCurrentDevice("HUAWEI", "ELS-NX9")
+        assertEquals("huawei_p40_pro", p40.id)
+        assertEquals(AnchorMode.LEFT_EDGE, p40.anchorMode)
+        assertEquals(CutoutType.LEFT_PILL, p40.cutoutType)
 
         assertEquals("samsung_s24_ultra", repo.matchCurrentDevice("samsung", "SM-S928B").id)
         assertEquals("samsung_s25_ultra", repo.matchCurrentDevice("samsung", "SM-S938B").id)
@@ -44,6 +53,13 @@ class DevicePresetRepositoryTest {
         assertEquals("xiaomi_14", repo.matchCurrentDevice("Xiaomi", "23127PN0CG").id)
         assertEquals("pixel_9", repo.matchCurrentDevice("Google", "Pixel 9 Pro").id)
         assertEquals("honor_magic_pill", repo.matchCurrentDevice("HONOR", "BVL-N49").id)
+    }
+
+    @Test
+    fun classifyAnchor_detectsLeftCenterAndRightCameras() {
+        assertEquals(AnchorMode.LEFT_EDGE, DisplayCutoutDetector.classifyAnchor(180f, 1080))
+        assertEquals(AnchorMode.CENTER, DisplayCutoutDetector.classifyAnchor(540f, 1080))
+        assertEquals(AnchorMode.RIGHT_EDGE, DisplayCutoutDetector.classifyAnchor(920f, 1080))
     }
 
     @Test

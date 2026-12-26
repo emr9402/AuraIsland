@@ -13,16 +13,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Pure Kotlin, completely event-driven state engine for AuraIsland.
- * Zero polling loops: transient activities schedule a single cancellable coroutine delay.
+ * Pure Kotlin, completely event-driven state engine for AuraIsland v2.0.
+ * Zero polling loops: transient activities and auto-collapse schedule single cancellable coroutines.
  */
 class IslandStateEngine(
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val autoCollapseSecondsProvider: () -> Int = { 6 },
+    private val flashlightModuleEnabledProvider: () -> Boolean = { true }
 ) {
     private val activities = LinkedHashMap<String, LiveActivity>()
     private val transientJobs = HashMap<String, Job>()
+    private var autoCollapseJob: Job? = null
     private var preferredPrimaryId: String? = null
     private var isExpanded: Boolean = false
+    private var showOnLockScreen: Boolean = true
 
     private val _uiState = MutableStateFlow(IslandUiState())
     val uiState: StateFlow<IslandUiState> = _uiState.asStateFlow()
@@ -39,6 +43,7 @@ class IslandStateEngine(
         if (autoExpand) {
             isExpanded = true
             preferredPrimaryId = activity.id
+            scheduleAutoCollapse()
         }
 
         if (autoDismissAfterMs != null && autoDismissAfterMs > 0L) {
@@ -55,11 +60,10 @@ class IslandStateEngine(
     fun removeActivity(id: String) {
         cancelTransientJob(id)
         if (activities.remove(id) != null) {
-            if (preferredPrimaryId == id) {
-                preferredPrimaryId = null
-            }
+            if (preferredPrimaryId == id) preferredPrimaryId = null
             if (activities.isEmpty()) {
                 isExpanded = false
+                cancelAutoCollapse()
             }
             recomputeState()
         }
@@ -69,11 +73,10 @@ class IslandStateEngine(
     fun dismissActivity(id: String) {
         cancelTransientJob(id)
         val removed = activities.remove(id) ?: return
-        if (preferredPrimaryId == id) {
-            preferredPrimaryId = null
-        }
+        if (preferredPrimaryId == id) preferredPrimaryId = null
         if (removed is LiveActivity.QuickDockActivity || activities.isEmpty()) {
             isExpanded = false
+            cancelAutoCollapse()
         }
         recomputeState()
     }
@@ -87,7 +90,10 @@ class IslandStateEngine(
             activities.remove(it)
             if (preferredPrimaryId == it) preferredPrimaryId = null
         }
-        if (activities.isEmpty()) isExpanded = false
+        if (activities.isEmpty()) {
+            isExpanded = false
+            cancelAutoCollapse()
+        }
         recomputeState()
     }
 
@@ -98,15 +104,16 @@ class IslandStateEngine(
             return
         }
         isExpanded = true
+        scheduleAutoCollapse()
         recomputeState()
     }
 
     @Synchronized
     fun collapse() {
-        if (activities.containsKey("quick_dock")) {
-            activities.remove("quick_dock")
-        }
+        cancelAutoCollapse()
+        activities.remove("quick_dock")
         isExpanded = false
+        _uiState.value = _uiState.value.copy(isInlineReplyFocused = false)
         recomputeState()
     }
 
@@ -116,10 +123,18 @@ class IslandStateEngine(
     }
 
     @Synchronized
+    fun resetAutoCollapseTimer() {
+        if (isExpanded) {
+            scheduleAutoCollapse()
+        }
+    }
+
+    @Synchronized
     fun openQuickDock() {
         activities["quick_dock"] = LiveActivity.QuickDockActivity()
         preferredPrimaryId = "quick_dock"
         isExpanded = true
+        scheduleAutoCollapse()
         recomputeState()
     }
 
@@ -127,8 +142,7 @@ class IslandStateEngine(
     fun swapPrimaryAndSecondary() {
         val sorted = sortedActivities()
         if (sorted.size < 2) return
-        val currentSecond = sorted[1]
-        preferredPrimaryId = currentSecond.id
+        preferredPrimaryId = sorted[1].id
         recomputeState()
     }
 
@@ -136,9 +150,10 @@ class IslandStateEngine(
     fun setScreenOn(screenOn: Boolean) {
         if (!screenOn) {
             isExpanded = false
+            cancelAutoCollapse()
             activities.remove("quick_dock")
         }
-        _uiState.value = _uiState.value.copy(isScreenOn = screenOn)
+        _uiState.value = _uiState.value.copy(isScreenOn = screenOn, isInlineReplyFocused = false)
         recomputeState()
     }
 
@@ -146,15 +161,64 @@ class IslandStateEngine(
     fun setFullscreenSuppressed(suppressed: Boolean) {
         if (suppressed) {
             isExpanded = false
+            cancelAutoCollapse()
         }
         _uiState.value = _uiState.value.copy(isFullscreenSuppressed = suppressed)
         recomputeState()
     }
 
     @Synchronized
+    fun setShadeSuppressed(suppressed: Boolean) {
+        if (suppressed) {
+            isExpanded = false
+            cancelAutoCollapse()
+        }
+        _uiState.value = _uiState.value.copy(isShadeSuppressed = suppressed)
+        recomputeState()
+    }
+
+    @Synchronized
+    fun setSystemChipSuppressed(suppressed: Boolean) {
+        if (suppressed) {
+            isExpanded = false
+            cancelAutoCollapse()
+        }
+        _uiState.value = _uiState.value.copy(isSystemChipSuppressed = suppressed)
+        recomputeState()
+    }
+
+    @Synchronized
+    fun setLocked(locked: Boolean, allowOnLockScreen: Boolean = showOnLockScreen) {
+        showOnLockScreen = allowOnLockScreen
+        _uiState.value = _uiState.value.copy(isLocked = locked)
+        recomputeState()
+    }
+
+    @Synchronized
+    fun setInlineReplyFocused(focused: Boolean) {
+        _uiState.value = _uiState.value.copy(isInlineReplyFocused = focused)
+        if (focused) {
+            cancelAutoCollapse()
+        } else if (isExpanded) {
+            scheduleAutoCollapse()
+        }
+    }
+
+    @Synchronized
+    fun setReduceMotion(reduce: Boolean) {
+        _uiState.value = _uiState.value.copy(reduceMotion = reduce)
+    }
+
+    @Synchronized
+    fun triggerIdlePulse() {
+        _uiState.value = _uiState.value.copy(idlePulseNonce = System.nanoTime())
+    }
+
+    @Synchronized
     fun setOverlayEnabled(enabled: Boolean) {
         if (!enabled) {
             isExpanded = false
+            cancelAutoCollapse()
         }
         _uiState.value = _uiState.value.copy(isOverlayEnabled = enabled)
         recomputeState()
@@ -163,6 +227,15 @@ class IslandStateEngine(
     @Synchronized
     fun setTorchOn(on: Boolean) {
         _uiState.value = _uiState.value.copy(isTorchOn = on)
+        if (flashlightModuleEnabledProvider()) {
+            if (on) {
+                activities["flashlight"] = LiveActivity.FlashlightActivity(isOn = true)
+            } else {
+                activities.remove("flashlight")
+                if (preferredPrimaryId == "flashlight") preferredPrimaryId = null
+            }
+            recomputeState()
+        }
     }
 
     @Synchronized
@@ -175,6 +248,26 @@ class IslandStateEngine(
 
     @Synchronized
     fun getActivity(id: String): LiveActivity? = activities[id]
+
+    private fun scheduleAutoCollapse() {
+        cancelAutoCollapse()
+        if (_uiState.value.isInlineReplyFocused) return
+        val seconds = autoCollapseSecondsProvider()
+        if (seconds <= 0) return
+        autoCollapseJob = scope.launch {
+            delay(seconds * 1_000L)
+            synchronized(this@IslandStateEngine) {
+                if (!_uiState.value.isInlineReplyFocused && isExpanded) {
+                    collapse()
+                }
+            }
+        }
+    }
+
+    private fun cancelAutoCollapse() {
+        autoCollapseJob?.cancel()
+        autoCollapseJob = null
+    }
 
     private fun cancelTransientJob(id: String) {
         transientJobs.remove(id)?.cancel()
@@ -194,8 +287,16 @@ class IslandStateEngine(
         val primary = sorted.getOrNull(0)
         val secondary = sorted.getOrNull(1)
 
+        val lockHidden = current.isLocked && !showOnLockScreen
+        val suppressed = !current.isScreenOn ||
+            !current.isOverlayEnabled ||
+            current.isFullscreenSuppressed ||
+            current.isShadeSuppressed ||
+            current.isSystemChipSuppressed ||
+            lockHidden
+
         val computedMode = when {
-            !current.isScreenOn || !current.isOverlayEnabled || current.isFullscreenSuppressed -> IslandMode.IDLE
+            suppressed -> IslandMode.IDLE
             primary == null -> IslandMode.IDLE
             isExpanded -> IslandMode.EXPANDED
             secondary != null && primary.isPersistent && secondary.isPersistent -> IslandMode.MINIMAL

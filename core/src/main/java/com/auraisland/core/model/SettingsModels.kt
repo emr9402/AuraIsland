@@ -3,6 +3,61 @@ package com.auraisland.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class AnchorMode {
+    AUTO,
+    CENTER,
+    LEFT_EDGE,
+    RIGHT_EDGE
+}
+
+@Serializable
+enum class IdleDisplayMode {
+    PILL,
+    HIDDEN,
+    OFF
+}
+
+@Serializable
+enum class PillThemeStyle(val isAnimated: Boolean) {
+    // Animatif temalar
+    FLUID_GLASS(true),
+    AURORA(true),
+    PULSE(true),
+    COMET(true),
+    PRISM(true),
+    SPARK(true),
+    // Sade & klasik temalar
+    BLACK(false),
+    GLASS_EDGE(false),
+    THIN_LINE(false),
+    MODULE_COLOR(false),
+    NEON(false),
+    GRAPHITE(false),
+    NIGHT(false)
+}
+
+@Serializable
+enum class CardThemeStyle {
+    MATCH_PILL,
+    PURE_BLACK,
+    MODULE_COLOR,
+    OBSIDIAN,
+    DARK_TRANSLUCENT,
+    CRYSTAL_GLASS,
+    DEONIT_DESIGN,
+    CUSTOM_STUDIO
+}
+
+@Serializable
+data class CustomDesignConfig(
+    val baseColorArgb: Long = 0xFF141824,
+    val opacity: Float = 0.84f,
+    val albumGlowEnabled: Boolean = true,
+    val glassRimGlowEnabled: Boolean = true,
+    val topHighlightLine: Boolean = true
+)
+
+@Serializable
 enum class IslandThemeStyle {
     OLED_BLACK,
     FROSTED_GLASS,
@@ -33,15 +88,25 @@ enum class BorderColorMode {
 }
 
 @Serializable
+enum class SpringFlexibility(val dampingDelta: Float) {
+    SIMPLE(0.16f),
+    NORMAL(0.0f),
+    ELASTIC(-0.18f)
+}
+
+@Serializable
 enum class AnimationSpeed(val stiffness: Float, val baseDamping: Float) {
-    SLOW_FLUID(stiffness = 190f, baseDamping = 0.86f),
-    BALANCED(stiffness = 320f, baseDamping = 0.78f),
-    FAST(stiffness = 520f, baseDamping = 0.72f);
+    SLOW_FLUID(stiffness = 185f, baseDamping = 0.82f),
+    BALANCED(stiffness = 320f, baseDamping = 0.76f),
+    FAST(stiffness = 520f, baseDamping = 0.70f);
 
     fun dampingRatio(bounciness: Float): Float {
-        // bounciness in [0f, 1f]: 0 = overdamped silky, 1 = playful bouncy
         val clamped = bounciness.coerceIn(0f, 1f)
         return (baseDamping + 0.14f - clamped * 0.34f).coerceIn(0.45f, 0.98f)
+    }
+
+    fun dampingRatio(flexibility: SpringFlexibility): Float {
+        return (baseDamping + flexibility.dampingDelta).coerceIn(0.42f, 0.98f)
     }
 }
 
@@ -94,12 +159,20 @@ data class AuraSettings(
     val enabled: Boolean = true,
     val useFallbackOverlay: Boolean = false,
     val hideWhenIdle: Boolean = true,
+    val idleDisplayMode: IdleDisplayMode = IdleDisplayMode.PILL,
     val hideInFullscreen: Boolean = true,
+    val hideWhenNotificationShadeOpen: Boolean = true,
+    val hideOnSystemLiveChip: Boolean = true,
+    val showOnLockScreen: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val language: AppLanguage = AppLanguage.TURKISH,
 
-    // Visual theme & glassmorphism
+    // Visual theme & v2.0 Studio
     val themeStyle: IslandThemeStyle = IslandThemeStyle.OLED_BLACK,
+    val pillTheme: PillThemeStyle = PillThemeStyle.FLUID_GLASS,
+    val cardTheme: CardThemeStyle = CardThemeStyle.MATCH_PILL,
+    val deonitOpacity: Float = 0.80f,
+    val customDesign: CustomDesignConfig = CustomDesignConfig(),
     val tintColorArgb: Long = 0xFF0A84FF,
     val glassOpacity: Float = 0.72f,
     val borderGlowMode: BorderGlowMode = BorderGlowMode.ACTIVE_ONLY,
@@ -109,25 +182,46 @@ data class AuraSettings(
     val glowIntensity: Float = 0.65f,
     val borderAnimSpeed: Float = 1.0f,
 
-    // Spring animation physics
+    // Spring animation physics & behavior
     val animationSpeed: AnimationSpeed = AnimationSpeed.SLOW_FLUID,
+    val springFlexibility: SpringFlexibility = SpringFlexibility.NORMAL,
     val bounciness: Float = 0.35f,
+    val autoCollapseSeconds: Int = 6,
+    val hapticsEnabled: Boolean = true,
+    val vibrateOnLongPress: Boolean = true,
+    val idleTouchReact: Boolean = true,
+    val enableInlineQuickReply: Boolean = false,
 
-    // Position & geometry
+    // Position, Anchor & Geometry
     val selectedPresetId: String? = null,
     val autoCutoutDetected: Boolean = false,
+    val anchorMode: AnchorMode = AnchorMode.AUTO,
+    val detectedAnchor: AnchorMode = AnchorMode.CENTER,
+    val cutoutEdgeMarginDp: Float = 12f,
+    val cutoutWidthDp: Float = 38f,
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 8f,
     val compactWidthDp: Float = 126f,
     val compactHeightDp: Float = 36f,
     val cornerRadiusDp: Float = 24f,
+    val wideExpandedCard: Boolean = true,
 
     // Live activity toggles
+    val enableAllModules: Boolean = true,
+    val enableDock: Boolean = true,
+    val enableFlashlightModule: Boolean = true,
     val enableCharging: Boolean = true,
+    val chargingAutoHideSeconds: Int = 0,
+    val showChargingDetails: Boolean = true,
     val chargingAnimationStyle: ChargingAnimationStyle = ChargingAnimationStyle.FLUID_WAVE,
     val enableMedia: Boolean = true,
+    val keepMediaWhenPaused: Boolean = true,
+    val squigglySeekbar: Boolean = true,
     val enableNotifications: Boolean = true,
     val showAvatars: Boolean = true,
+    val autoExpandOnMessage: Boolean = false,
+    val suppressSystemHeadsUp: Boolean = false,
+    val excludedNotificationPackages: Set<String> = emptySet(),
     val enableBluetooth: Boolean = true,
     val enableRinger: Boolean = true,
     val enableCalls: Boolean = true,
@@ -136,11 +230,15 @@ data class AuraSettings(
     // Gestures
     val gestures: Map<GestureType, GestureAction> = defaultGestures(),
     val gestureLaunchPackages: Map<GestureType, String> = emptyMap(),
+    val idleDoubleTapAction: GestureAction = GestureAction.OPEN_QUICK_DOCK,
+    val idleLongPressAction: GestureAction = GestureAction.TOGGLE_FLASHLIGHT,
 
     // Quick Dock
     val quickDockApps: List<String> = emptyList(),
     val quickDockTools: List<QuickToolType> = defaultQuickTools()
 ) {
+    fun resolvedAnchor(): AnchorMode = if (anchorMode == AnchorMode.AUTO) detectedAnchor else anchorMode
+
     companion object {
         fun defaultGestures(): Map<GestureType, GestureAction> = mapOf(
             GestureType.SINGLE_TAP to GestureAction.EXPAND_ISLAND,

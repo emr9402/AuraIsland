@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,22 +28,150 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
+import com.auraisland.core.model.BluetoothDeviceCategory
+import com.auraisland.core.model.FaceIdStatus
+import com.auraisland.core.model.HeadphoneBrand
 import com.auraisland.core.model.IslandMode
 import com.auraisland.core.model.IslandUiState
 import com.auraisland.core.model.LiveActivity
+import com.auraisland.core.model.NavDirection
 
 enum class PreviewDemoMode(val labelTr: String, val labelEn: String) {
     MEDIA("Müzik", "Media"),
-    NOTIFICATION("Bildirim", "Notification"),
+    DOCK("Dock", "Dock"),
+    FLASHLIGHT("Fener", "Torch"),
     CHARGING("Şarj", "Charging"),
-    DUAL("Çoklu", "Dual"),
-    QUICK_DOCK("Hızlı Dock", "Quick Dock")
+    RECORDING("Kayıt", "Record"),
+    TIMER("Zamanlayıcı", "Timer"),
+    LIVE_SCORE("Canlı Skor", "Score"),
+    NAVIGATION("Navigasyon", "Nav"),
+    NOTIFICATION("Bildirim", "Notif"),
+    WHATSAPP("WhatsApp", "WhatsApp"),
+    EARBUDS("Kulaklık", "Earbuds"),
+    OVER_EAR("Kafa Üstü", "Headset"),
+    CAR("Araç", "Car BT"),
+    CALL("Arama", "Call"),
+    FACE_ID("Yüz Tanıma", "Face ID")
+}
+
+object DemoActivityFactory {
+    fun build(demo: PreviewDemoMode, settings: AuraSettings): LiveActivity {
+        val now = SystemClock.elapsedRealtime()
+        return when (demo) {
+            PreviewDemoMode.MEDIA -> LiveActivity.MediaActivity(
+                packageName = "com.spotify.music",
+                title = "Midnight City",
+                artist = "M83 · Hurry Up, We're Dreaming",
+                isPlaying = true,
+                durationMs = 243_000L,
+                positionMs = 74_000L,
+                positionUpdatedAtElapsedMs = now,
+                dominantColorArgb = 0xFF1DB954
+            )
+            PreviewDemoMode.DOCK -> LiveActivity.QuickDockActivity()
+            PreviewDemoMode.FLASHLIGHT -> LiveActivity.FlashlightActivity(isOn = true)
+            PreviewDemoMode.CHARGING -> LiveActivity.ChargingActivity(
+                level = 84,
+                isCharging = true,
+                isFastCharging = true,
+                estimatedWatts = 45,
+                voltageMv = 9_120,
+                temperatureTenthsC = 328,
+                currentMa = 4_930,
+                animationStyle = settings.chargingAnimationStyle
+            )
+            PreviewDemoMode.RECORDING -> LiveActivity.RecordingActivity(
+                label = "Ses Kaydı",
+                startedAtElapsedMs = now - 38_000L,
+                isRecording = true
+            )
+            PreviewDemoMode.TIMER -> LiveActivity.TimerActivity(
+                label = "Kahve",
+                endAtElapsedMs = now + 245_000L,
+                totalDurationMs = 300_000L,
+                remainingMsWhenPaused = 245_000L,
+                isRunning = true
+            )
+            PreviewDemoMode.LIVE_SCORE -> LiveActivity.LiveScoreActivity(
+                homeTeam = "GS",
+                awayTeam = "FB",
+                homeScore = 2,
+                awayScore = 1,
+                minuteText = "78'",
+                league = "Süper Lig"
+            )
+            PreviewDemoMode.NAVIGATION -> LiveActivity.NavigationActivity(
+                maneuverText = "Bağdat Cd. yönüne sağa dön",
+                distanceText = "350 m",
+                etaText = "12 dk",
+                direction = NavDirection.RIGHT
+            )
+            PreviewDemoMode.NOTIFICATION -> LiveActivity.NotificationActivity(
+                id = "demo_notif",
+                key = "demo_notif",
+                packageName = "com.instagram.android",
+                appName = "Instagram",
+                senderName = "Mert Kaya",
+                groupName = null,
+                messageText = "Yeni fotoğrafını beğendi",
+                dominantColorArgb = 0xFFE1306C
+            )
+            PreviewDemoMode.WHATSAPP -> LiveActivity.NotificationActivity(
+                id = "demo_wa",
+                key = "demo_wa",
+                packageName = "com.whatsapp",
+                appName = "WhatsApp",
+                senderName = "Ayşe Yılmaz",
+                groupName = "Arkadaşlar",
+                messageText = "Akşam buluşuyor muyuz? Harika olacak!",
+                isGroup = true,
+                hasQuickReply = true,
+                dominantColorArgb = 0xFF25D366,
+                actionLabels = listOf("Yanıtla", "Okundu")
+            )
+            PreviewDemoMode.EARBUDS -> LiveActivity.BluetoothActivity(
+                deviceName = "Soundcore Liberty 4 NC",
+                batteryLevel = 88,
+                isConnected = true,
+                brand = HeadphoneBrand.ANKER_SOUNDCORE,
+                category = BluetoothDeviceCategory.TWS_EARBUDS,
+                leftBattery = 90,
+                rightBattery = 86,
+                caseBattery = 72
+            )
+            PreviewDemoMode.OVER_EAR -> LiveActivity.BluetoothActivity(
+                deviceName = "Sony WH-1000XM5",
+                batteryLevel = 92,
+                isConnected = true,
+                brand = HeadphoneBrand.SONY,
+                category = BluetoothDeviceCategory.OVER_EAR_HEADPHONES
+            )
+            PreviewDemoMode.CAR -> LiveActivity.BluetoothActivity(
+                deviceName = "Araç Multimedia",
+                batteryLevel = null,
+                isConnected = true,
+                brand = HeadphoneBrand.GENERIC,
+                category = BluetoothDeviceCategory.CAR_AUDIO
+            )
+            PreviewDemoMode.CALL -> LiveActivity.CallActivity(
+                id = "demo_call",
+                key = "demo_call",
+                callerName = "Zeynep Demir",
+                subtitle = "WhatsApp Sesli Arama",
+                isIncoming = true,
+                startedAtElapsedMs = now,
+                canAnswer = true,
+                canDecline = true
+            )
+            PreviewDemoMode.FACE_ID -> LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED)
+        }
+    }
 }
 
 /**
- * Interactive live preview embedded at the top of the iOS Settings screens so users
- * can test glass themes, borders, spotlight glow, size, and charging animations instantly.
+ * Interactive anchor-aware live preview embedded inside the 5-tab iOS Settings UI.
  */
 @Composable
 fun IslandPreviewWidget(
@@ -57,68 +184,20 @@ fun IslandPreviewWidget(
     var selectedDemo by remember { mutableStateOf(initialDemo) }
     var expanded by remember { mutableStateOf(false) }
 
-    val demoState = remember(selectedDemo, expanded, settings.chargingAnimationStyle) {
-        val now = SystemClock.elapsedRealtime()
-        val media = LiveActivity.MediaActivity(
-            packageName = "com.spotify.music",
-            title = "Midnight City",
-            artist = "M83 · Hurry Up, We're Dreaming",
-            isPlaying = true,
-            durationMs = 243_000L,
-            positionMs = 74_000L,
-            positionUpdatedAtElapsedMs = now,
-            dominantColorArgb = 0xFF1DB954
-        )
-        val notif = LiveActivity.NotificationActivity(
-            id = "demo_notif",
-            key = "demo_notif",
-            packageName = "com.whatsapp",
-            appName = "WhatsApp",
-            senderName = "Ayşe Yılmaz",
-            groupName = "Arkadaşlar",
-            messageText = "Akşam buluşuyor muyuz? Harika olacak!",
-            isGroup = true,
-            dominantColorArgb = 0xFF25D366,
-            actionLabels = listOf("Yanıtla", "Okundu")
-        )
-        val charging = LiveActivity.ChargingActivity(
-            level = 84,
-            isCharging = true,
-            isFastCharging = true,
-            estimatedWatts = 67,
-            animationStyle = settings.chargingAnimationStyle
-        )
-        val timer = LiveActivity.TimerActivity(
-            label = "Kahve",
-            endAtElapsedMs = now + 245_000L,
-            totalDurationMs = 300_000L,
-            remainingMsWhenPaused = 245_000L,
-            isRunning = true
-        )
+    val anchor = settings.resolvedAnchor()
+    val alignment = when {
+        expanded || selectedDemo == PreviewDemoMode.DOCK -> Alignment.TopCenter
+        anchor == AnchorMode.LEFT_EDGE -> Alignment.TopStart
+        anchor == AnchorMode.RIGHT_EDGE -> Alignment.TopEnd
+        else -> Alignment.TopCenter
+    }
 
-        when (selectedDemo) {
-            PreviewDemoMode.MEDIA -> IslandUiState(
-                mode = if (expanded) IslandMode.EXPANDED else IslandMode.COMPACT,
-                primaryActivity = media
-            )
-            PreviewDemoMode.NOTIFICATION -> IslandUiState(
-                mode = if (expanded) IslandMode.EXPANDED else IslandMode.COMPACT,
-                primaryActivity = notif
-            )
-            PreviewDemoMode.CHARGING -> IslandUiState(
-                mode = if (expanded) IslandMode.EXPANDED else IslandMode.COMPACT,
-                primaryActivity = charging
-            )
-            PreviewDemoMode.DUAL -> IslandUiState(
-                mode = if (expanded) IslandMode.EXPANDED else IslandMode.MINIMAL,
-                primaryActivity = media,
-                secondaryActivity = timer
-            )
-            PreviewDemoMode.QUICK_DOCK -> IslandUiState(
-                mode = IslandMode.EXPANDED,
-                primaryActivity = LiveActivity.QuickDockActivity()
-            )
-        }
+    val demoState = remember(selectedDemo, expanded, settings.chargingAnimationStyle) {
+        val activity = DemoActivityFactory.build(selectedDemo, settings)
+        IslandUiState(
+            mode = if (expanded || selectedDemo == PreviewDemoMode.DOCK) IslandMode.EXPANDED else IslandMode.COMPACT,
+            primaryActivity = activity
+        )
     }
 
     Column(
@@ -127,21 +206,17 @@ fun IslandPreviewWidget(
             .clip(RoundedCornerShape(22.dp))
             .background(
                 brush = Brush.linearGradient(
-                    listOf(
-                        Color(0xFF1C2541),
-                        Color(0xFF3A506B),
-                        Color(0xFF5BC0BE)
-                    )
+                    listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF3E6A75))
                 )
             )
-            .padding(vertical = 18.dp, horizontal = 12.dp),
+            .padding(vertical = 16.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (demoState.mode == IslandMode.EXPANDED) 208.dp else 68.dp),
-            contentAlignment = Alignment.TopCenter
+                .height(if (demoState.mode == IslandMode.EXPANDED) 210.dp else 56.dp),
+            contentAlignment = alignment
         ) {
             DynamicIslandView(
                 uiState = demoState,
@@ -149,16 +224,25 @@ fun IslandPreviewWidget(
                 onGesture = { expanded = !expanded },
                 onCollapse = { expanded = false },
                 onDismiss = { expanded = false },
-                modifier = Modifier.offset(
-                    x = (settings.offsetXDp * 0.25f).dp.coerceIn((-48).dp, 48.dp),
-                    y = 2.dp
+                modifier = Modifier.padding(
+                    top = (settings.offsetYDp * 0.25f).coerceIn(0f, 8f).dp,
+                    start = if (alignment == Alignment.TopStart) settings.cutoutEdgeMarginDp.coerceIn(2f, 20f).dp else 0.dp,
+                    end = if (alignment == Alignment.TopEnd) settings.cutoutEdgeMarginDp.coerceIn(2f, 20f).dp else 0.dp
                 )
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = if (isTurkish) "Canlı önizlemeye dokunarak genişletin" else "Tap the live preview to expand",
+            text = if (isTurkish) {
+                when (anchor) {
+                    AnchorMode.LEFT_EDGE -> "Sol Kenar (P40) · Sağa Uzar · Dokunarak genişlet"
+                    AnchorMode.RIGHT_EDGE -> "Sağ Kenar · Sola Uzar · Dokunarak genişlet"
+                    else -> "Merkez Kamera · Dokunarak genişlet"
+                }
+            } else {
+                "Anchor: ${anchor.name} · Tap to expand"
+            },
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 11.sp
         )
@@ -166,27 +250,29 @@ fun IslandPreviewWidget(
         if (showDemoChips) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                PreviewDemoMode.entries.forEach { demo ->
+                listOf(
+                    PreviewDemoMode.MEDIA,
+                    PreviewDemoMode.WHATSAPP,
+                    PreviewDemoMode.CHARGING,
+                    PreviewDemoMode.EARBUDS,
+                    PreviewDemoMode.DOCK
+                ).forEach { demo ->
                     val selected = demo == selectedDemo
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (selected) Color.White else Color.Black.copy(alpha = 0.28f)
-                            )
+                            .background(if (selected) Color.White else Color.Black.copy(alpha = 0.28f))
                             .clickable {
                                 selectedDemo = demo
-                                expanded = demo == PreviewDemoMode.QUICK_DOCK
+                                expanded = demo == PreviewDemoMode.DOCK
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (isTurkish) demo.labelTr else demo.labelEn,
+                            if (isTurkish) demo.labelTr else demo.labelEn,
                             color = if (selected) Color.Black else Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold

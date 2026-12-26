@@ -1,6 +1,9 @@
 package com.auraisland.app.service
 
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,16 +11,23 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.auraisland.core.bluetooth.BluetoothAccessoryCatalog
+import com.auraisland.core.model.FaceIdStatus
 import com.auraisland.core.model.LiveActivity
 import com.auraisland.core.model.RingerState
 import com.auraisland.core.prefs.SettingsRepository
 import com.auraisland.core.state.IslandStateEngine
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Purely event-driven BroadcastReceiver for battery/charging/fast-charge/low-battery,
- * screen on/off (suspends all animations immediately), ringer mode, and Bluetooth accessories.
+ * Purely event-driven BroadcastReceiver for:
+ * - Battery / live Watt, Voltage, Temperature / auto-hide timer / low battery
+ * - Screen ON/OFF & Unlock (Face ID animation when showOnLockScreen is enabled)
+ * - Ringer mode
+ * - All Bluetooth headphones, earbuds & car audio (brand + category + battery + GATT fallback)
  */
 class SystemEventReceiver(
     private val stateEngine: IslandStateEngine,
@@ -36,9 +46,13 @@ class SystemEventReceiver(
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(ACTION_BATTERY_LEVEL_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
         }
         ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_EXPORTED)
         registered = true
@@ -58,13 +72,29 @@ class SystemEventReceiver(
         when (intent.action) {
             Intent.ACTION_SCREEN_OFF -> {
                 stateEngine.setScreenOn(false)
+                stateEngine.setLocked(true, settings.showOnLockScreen)
             }
             Intent.ACTION_SCREEN_ON -> {
                 stateEngine.setScreenOn(true)
+                if (settings.showOnLockScreen) {
+                    stateEngine.postActivity(
+                        LiveActivity.FaceIdActivity(status = FaceIdStatus.SCANNING),
+                        autoDismissAfterMs = 2_000L
+                    )
+                }
+            }
+            Intent.ACTION_USER_PRESENT -> {
+                stateEngine.setLocked(false, settings.showOnLockScreen)
+                if (settings.showOnLockScreen) {
+                    stateEngine.postActivity(
+                        LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED),
+                        autoDismissAfterMs = 1_600L
+                    )
+                }
             }
             Intent.ACTION_BATTERY_CHANGED -> {
                 if (!settings.enableCharging) return
-                handleBatteryChanged(intent)
+                handleBatteryChanged(context, intent)
             }
             Intent.ACTION_POWER_CONNECTED -> {
                 if (!settings.enableCharging) return
@@ -91,25 +121,37 @@ class SystemEventReceiver(
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 if (!settings.enableBluetooth) return
                 val device = extractBluetoothDevice(intent) ?: return
-                val name = safeDeviceName(device)
-                val battery = extractBluetoothBattery(device)
-                stateEngine.postActivity(
-                    LiveActivity.BluetoothActivity(
-                        deviceName = name,
-                        batteryLevel = battery,
-                        isConnected = true
-                    ),
-                    autoDismissAfterMs = 4_200L
-                )
+                publishBluetoothConnected(context, device, -1)
+            }
+            ACTION_BATTERY_LEVEL_CHANGED -> {
+                if (!settings.enableBluetooth) return
+                val device = extractBluetoothDevice(intent) ?: return
+                val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                if (level in 0..100) {
+                    publishBluetoothConnected(context, device, level)
+                }
+            }
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                if (!settings.enableBluetooth) return
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                val device = extractBluetoothDevice(intent) ?: return
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    publishBluetoothConnected(context, device, -1)
+                }
             }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 if (!settings.enableBluetooth) return
                 val device = extractBluetoothDevice(intent) ?: return
                 val name = safeDeviceName(device)
+                val cls = safeDeviceClass(device)
+                val classified = BluetoothAccessoryCatalog.classify(name, cls)
                 stateEngine.postActivity(
                     LiveActivity.BluetoothActivity(
                         deviceName = name,
-                        isConnected = false
+                        isConnected = false,
+                        brand = classified.brand,
+                        category = classified.category
                     ),
                     autoDismissAfterMs = 2_500L
                 )
@@ -117,7 +159,45 @@ class SystemEventReceiver(
         }
     }
 
-    private fun handleBatteryChanged(intent: Intent) {
+    private fun publishBluetoothConnected(context: Context, device: BluetoothDevice, intentLevel: Int) {
+        val name = safeDeviceName(device)
+        val cls = safeDeviceClass(device)
+        val classified = BluetoothAccessoryCatalog.classify(name, cls)
+        val snapshot = BluetoothBatteryReader.readSnapshot(device, intentLevel)
+
+        stateEngine.postActivity(
+            LiveActivity.BluetoothActivity(
+                deviceName = name,
+                batteryLevel = snapshot.overallLevel,
+                isConnected = true,
+                brand = classified.brand,
+                category = classified.category,
+                leftBattery = snapshot.leftLevel,
+                rightBattery = snapshot.rightLevel,
+                caseBattery = snapshot.caseLevel
+            ),
+            autoDismissAfterMs = 5_000L,
+            autoExpand = true
+        )
+
+        // One-shot GATT Battery Service read if system didn't provide a battery percentage
+        if (snapshot.overallLevel == null) {
+            BluetoothBatteryReader.readGattBatteryOnce(context, device) { gattLevel ->
+                stateEngine.postActivity(
+                    LiveActivity.BluetoothActivity(
+                        deviceName = name,
+                        batteryLevel = gattLevel,
+                        isConnected = true,
+                        brand = classified.brand,
+                        category = classified.category
+                    ),
+                    autoDismissAfterMs = 4_500L
+                )
+            }
+        }
+    }
+
+    private fun handleBatteryChanged(context: Context, intent: Intent) {
         val settings = settingsRepository.settings.value
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
@@ -127,28 +207,36 @@ class SystemEventReceiver(
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
-        val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+        val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0).takeIf { it > 0 }
+        val tempTenthsC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0).takeIf { it > 0 }
 
-        // Heuristic fast-charging detection (AC + elevated voltage or fast charge extra used by OEMs)
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val rawCurrentNow = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        // Some OEMs report µA, some mA — normalize to mA safely
+        val currentMa: Int? = if (rawCurrentNow != 0 && rawCurrentNow != Int.MIN_VALUE) {
+            val absVal = abs(rawCurrentNow)
+            if (absVal > 20_000) (absVal / 1000) else absVal
+        } else null
+
+        val maxCurrUa = intent.getIntExtra("max_charging_current", 0)
+        val maxVoltUv = intent.getIntExtra("max_charging_voltage", 0)
         val isFastCharge = isCharging && (
             plugged == BatteryManager.BATTERY_PLUGGED_AC ||
-                voltageMv >= 4350 ||
-                intent.getIntExtra("max_charging_current", 0) >= 2_500_000
+                (voltageMv ?: 0) >= 4350 ||
+                maxCurrUa >= 2_500_000 ||
+                (currentMa ?: 0) >= 2_200
             )
 
         val estimatedWatts: Int? = if (isCharging) {
-            val maxCurrUa = intent.getIntExtra("max_charging_current", 0)
-            val maxVoltUv = intent.getIntExtra("max_charging_voltage", 0)
-            if (maxCurrUa > 0 && maxVoltUv > 0) {
-                ((maxCurrUa / 1_000_000.0) * (maxVoltUv / 1_000_000.0)).roundToInt().coerceIn(5, 150)
-            } else if (isFastCharge) {
-                25
-            } else {
-                10
+            when {
+                currentMa != null && voltageMv != null && currentMa > 200 ->
+                    ((currentMa / 1000.0) * (voltageMv / 1000.0)).roundToInt().coerceIn(3, 150)
+                maxCurrUa > 0 && maxVoltUv > 0 ->
+                    ((maxCurrUa / 1_000_000.0) * (maxVoltUv / 1_000_000.0)).roundToInt().coerceIn(5, 150)
+                isFastCharge -> 25
+                else -> 10
             }
-        } else {
-            null
-        }
+        } else null
 
         if (isCharging) {
             lastLowBatteryAlertLevel = 100
@@ -157,18 +245,23 @@ class SystemEventReceiver(
                 isCharging = true,
                 isFastCharging = isFastCharge,
                 estimatedWatts = estimatedWatts,
+                voltageMv = voltageMv,
+                temperatureTenthsC = tempTenthsC,
+                currentMa = currentMa,
                 isLowBattery = false,
                 animationStyle = settings.chargingAnimationStyle
             )
             val justConnected = !wasCharging
             wasCharging = true
-            stateEngine.postActivity(activity, autoExpand = justConnected)
+            val autoHideMs = if (settings.chargingAutoHideSeconds > 0 && justConnected) {
+                settings.chargingAutoHideSeconds * 1_000L
+            } else null
+            stateEngine.postActivity(activity, autoDismissAfterMs = autoHideMs, autoExpand = justConnected)
         } else {
             if (wasCharging) {
                 wasCharging = false
                 stateEngine.removeActivity("charging")
             }
-            // Low battery alerts at 20% and 10%
             if ((percent <= 10 && lastLowBatteryAlertLevel > 10) ||
                 (percent <= 20 && lastLowBatteryAlertLevel > 20)
             ) {
@@ -178,6 +271,8 @@ class SystemEventReceiver(
                         level = percent,
                         isCharging = false,
                         isFastCharging = false,
+                        voltageMv = voltageMv,
+                        temperatureTenthsC = tempTenthsC,
                         isLowBattery = true,
                         animationStyle = settings.chargingAnimationStyle
                     ),
@@ -205,13 +300,16 @@ class SystemEventReceiver(
         }
     }
 
-    private fun extractBluetoothBattery(device: BluetoothDevice): Int? {
+    private fun safeDeviceClass(device: BluetoothDevice): Int {
         return try {
-            val method = device.javaClass.getMethod("getBatteryLevel")
-            val result = method.invoke(device) as? Int ?: return null
-            result.takeIf { it in 0..100 }
-        } catch (_: Throwable) {
-            null
+            device.bluetoothClass?.deviceClass ?: 0
+        } catch (_: SecurityException) {
+            0
         }
+    }
+
+    companion object {
+        private const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
     }
 }
