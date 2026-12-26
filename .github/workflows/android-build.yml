@@ -29,25 +29,31 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Signed Release APK
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify zero INTERNET permission
+      - name: Verify APK signature (v1+v2+v3) and zero INTERNET permission
         run: |
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -n 1)
-          echo "Checking APK permissions with $AAPT2"
-          "$AAPT2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee /tmp/perms.txt
+          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort | tail -n 1)
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          echo "Verifying APK signature with $BUILD_TOOLS_DIR/apksigner"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK_PATH" | grep -v "^WARNING:" | tee /tmp/sig.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" /tmp/sig.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/sig.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/sig.txt
+          echo "Checking APK permissions with $BUILD_TOOLS_DIR/aapt2"
+          "$BUILD_TOOLS_DIR/aapt2" dump permissions "$APK_PATH" | tee /tmp/perms.txt
           if grep -q "android.permission.INTERNET" /tmp/perms.txt; then
             echo "ERROR: INTERNET permission detected!"
             exit 1
           fi
-          echo "OK: Zero INTERNET permission confirmed."
+          echo "OK: v1+v2+v3 signature and zero INTERNET permission confirmed."
 
       - name: Rename APK
         run: |
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME:-dev}"
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/AuraIsland-${VERSION}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/AuraIsland-${VERSION}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -60,5 +66,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: "AuraIsland ${{ github.ref_name }}"
-          body: "İlk açık kaynaklı sürüm — Zero GMS, Zero INTERNET izni, Samsung / Huawei (EMUI & HarmonyOS) ve tüm Android 9–15 cihazlar için ultra akıcı, özelleştirilebilir Dinamik Ada uygulaması."
+          body: "AuraIsland v1.0.0 — v1+v2+v3 imzalı Release APK, Zero GMS, Zero INTERNET izni, Samsung / Huawei (EMUI & HarmonyOS) ve tüm Android 9–15 cihazlarla uyumlu."
           files: dist/*.apk
