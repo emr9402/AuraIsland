@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AuraIsland</string>
+    <string name="accessibility_service_label">AuraIsland Overlay Service</string>
+    <string name="accessibility_service_description">Displays the ultra-fluid Dynamic Island around your camera cutout, detects fullscreen videos/games to auto-hide, and supports screenshot &amp; lock-screen gestures. Runs 100% offline with zero internet permission.</string>
+    <string name="notification_listener_label">AuraIsland Notifications &amp; Media</string>
+    <string name="fallback_channel_name">AuraIsland Overlay</string>
+    <string name="fallback_notification_title">AuraIsland is active</string>
+    <string name="fallback_notification_text">Running in fallback overlay mode (offline, low power)</string>
+</resources>
