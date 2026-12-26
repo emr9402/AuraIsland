@@ -29,13 +29,35 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Generate release keystore (if no secret configured)
+        run: |
+          if [ -z "${KEYSTORE_FILE:-}" ]; then
+            keytool -genkeypair \
+              -keystore "$GITHUB_WORKSPACE/app/ci-release.jks" \
+              -alias auraisland \
+              -keyalg RSA \
+              -keysize 2048 \
+              -sigalg SHA256withRSA \
+              -startdate "2025/01/01 00:00:00" \
+              -validity 10000 \
+              -storepass "AuraIsland2026!" \
+              -keypass "AuraIsland2026!" \
+              -dname "CN=AuraIsland, OU=OpenSource, O=AuraIsland, L=Istanbul, ST=Istanbul, C=TR"
+            echo "KEYSTORE_FILE=ci-release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=AuraIsland2026!" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=auraisland" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=AuraIsland2026!" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Signed Release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify APK signature (v1+v2+v3) and zero INTERNET permission
+      - name: Verify APK signature (v1+v2+v3), 16KB zipalign, and zero INTERNET permission
         run: |
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort | tail -n 1)
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          echo "Verifying 16KB zipalign..."
+          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH"
           echo "Verifying APK signature with $BUILD_TOOLS_DIR/apksigner"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK_PATH" | grep -v "^WARNING:" | tee /tmp/sig.txt
           grep -q "Verified using v1 scheme (JAR signing): true" /tmp/sig.txt
@@ -47,7 +69,7 @@ jobs:
             echo "ERROR: INTERNET permission detected!"
             exit 1
           fi
-          echo "OK: v1+v2+v3 signature and zero INTERNET permission confirmed."
+          echo "OK: v1+v2+v3 signature, 16KB align, and zero INTERNET permission confirmed."
 
       - name: Rename APK
         run: |
