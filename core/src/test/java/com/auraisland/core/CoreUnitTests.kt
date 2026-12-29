@@ -299,7 +299,7 @@ class CoreUnitTests {
                     assertTrue("Center right out of bounds ($b) on $screenW wide=$wide mode=$mode", b.rightDp <= screenW - 4f)
                 }
                 val faceBounds = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.EXPANDED, faceId, settings, screenW)
-                assertEquals(156f, faceBounds.widthDp, 0.01f)
+                assertEquals(146f, faceBounds.widthDp, 0.01f)
                 assertEquals(screenW / 2f, (faceBounds.leftDp + faceBounds.rightDp) / 2f, 0.5f)
             }
         }
@@ -611,5 +611,86 @@ class CoreUnitTests {
         val leftRect = com.auraisland.core.layout.IslandLayoutMath.computeCutoutRectDp(leftSettings, 360f)
         assertEquals(10f, leftRect.leftDp, 0.1f)
         assertEquals(66f, leftRect.rightDp, 0.1f)
+    }
+
+    @Test
+    fun v31_compactExpandedCardDimensionsAndScaleOptions() {
+        val defaults = AuraSettings()
+        assertFalse(defaults.wideExpandedCard)
+        assertEquals(com.auraisland.core.model.ExpandedCardWidthPreset.NORMAL, defaults.expandedCardWidthPreset)
+        assertEquals(296f, defaults.expandedCardWidthDp, 0.01f)
+        assertEquals(com.auraisland.core.model.UiScaleOption.NORMAL, defaults.expandedCardScale)
+        assertEquals(com.auraisland.core.model.UiScaleOption.NORMAL, defaults.cardFontScale)
+        assertEquals(16f, com.auraisland.core.layout.IslandLayoutMath.OVERLAY_SAFETY_BUFFER_DP, 0.01f)
+
+        val media = LiveActivity.MediaActivity(
+            packageName = "com.spotify.music",
+            title = "Test",
+            artist = "Artist",
+            isPlaying = true,
+            durationMs = 180_000L,
+            positionMs = 30_000L,
+            positionUpdatedAtElapsedMs = 0L
+        )
+        val notif = LiveActivity.NotificationActivity(
+            id = "n1",
+            key = "n1",
+            packageName = "com.whatsapp",
+            appName = "WhatsApp",
+            senderName = "Ali",
+            groupName = null,
+            messageText = "Selam",
+            timestampMs = 0L
+        )
+        val charging = LiveActivity.ChargingActivity(level = 76, isCharging = true, isFastCharging = true)
+        val call = LiveActivity.CallActivity(
+            id = "c1",
+            key = "c1",
+            callerName = "Ali",
+            subtitle = "Arama",
+            isIncoming = true,
+            startedAtElapsedMs = 0L
+        )
+
+        // Default compact widths & heights match iPhone proportions
+        assertEquals(296f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.EXPANDED, media, defaults, 412f), 0.01f)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(media, defaults, false, false) <= 156f)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(notif, defaults, false, false) <= 126f)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(charging, defaults, false, false) <= 92f)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(call, defaults, false, false) <= 92f)
+
+        // Width presets & slider clamping 240..360
+        val narrow = defaults.copy(expandedCardWidthPreset = com.auraisland.core.model.ExpandedCardWidthPreset.NARROW, expandedCardWidthDp = 272f)
+        assertEquals(272f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.EXPANDED, media, narrow, 412f), 0.01f)
+
+        val full = defaults.copy(expandedCardWidthPreset = com.auraisland.core.model.ExpandedCardWidthPreset.FULL_WIDTH, wideExpandedCard = true)
+        assertEquals(388f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.EXPANDED, media, full, 412f), 0.01f)
+
+        val clampedLow = defaults.copy(expandedCardWidthDp = 180f)
+        assertEquals(240f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.EXPANDED, media, clampedLow, 412f), 0.01f)
+        val clampedHigh = defaults.copy(expandedCardWidthDp = 420f)
+        assertEquals(360f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.EXPANDED, media, clampedHigh, 412f), 0.01f)
+
+        // Scale options adjust expanded height cleanly
+        val smallScale = defaults.copy(expandedCardScale = com.auraisland.core.model.UiScaleOption.SMALL)
+        val largeScale = defaults.copy(expandedCardScale = com.auraisland.core.model.UiScaleOption.LARGE)
+        val normalH = com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(media, defaults, false, false)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(media, smallScale, false, false) < normalH)
+        assertTrue(com.auraisland.core.layout.IslandLayoutMath.computeExpandedHeightDp(media, largeScale, false, false) > normalH)
+
+        // JSON round-trip for new v3.1 fields
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
+        val custom = defaults.copy(
+            expandedCardWidthPreset = com.auraisland.core.model.ExpandedCardWidthPreset.NARROW,
+            expandedCardWidthDp = 272f,
+            expandedCardScale = com.auraisland.core.model.UiScaleOption.SMALL,
+            cardFontScale = com.auraisland.core.model.UiScaleOption.LARGE
+        )
+        val encoded = json.encodeToString(AuraSettings.serializer(), custom)
+        val decoded = json.decodeFromString<AuraSettings>(encoded)
+        assertEquals(custom.expandedCardWidthPreset, decoded.expandedCardWidthPreset)
+        assertEquals(custom.expandedCardWidthDp, decoded.expandedCardWidthDp, 0.01f)
+        assertEquals(custom.expandedCardScale, decoded.expandedCardScale)
+        assertEquals(custom.cardFontScale, decoded.cardFontScale)
     }
 }

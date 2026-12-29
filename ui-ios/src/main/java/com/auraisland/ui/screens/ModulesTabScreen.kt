@@ -3,10 +3,8 @@ package com.auraisland.ui.screens
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,16 +27,13 @@ import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,11 +53,12 @@ import com.auraisland.core.model.AppLanguage
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.ChargingAnimationStyle
 import com.auraisland.core.model.FaceIdDisplayStyle
-import com.auraisland.core.model.QuickToolType
 import com.auraisland.overlay.ui.ChargingIndicatorCanvas
+import com.auraisland.ui.components.CupertinoCheckmarkRow
 import com.auraisland.ui.components.CupertinoDivider
 import com.auraisland.ui.components.CupertinoGroupedSection
 import com.auraisland.ui.components.CupertinoScaffold
+import com.auraisland.ui.components.CupertinoSearchCircleButton
 import com.auraisland.ui.components.CupertinoSegmentedControl
 import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoSwitchRow
@@ -71,7 +67,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 @Composable
 fun ModulesTabScreen(
     settings: AuraSettings,
-    appVersionName: String = "3.0.0",
+    appVersionName: String = "3.1.0",
     isTurkish: Boolean,
     bluetoothPermissionGranted: Boolean,
     onOpenSearch: () -> Unit,
@@ -106,11 +102,7 @@ fun ModulesTabScreen(
     CupertinoScaffold(
         title = if (isTurkish) "Modüller" else "Modules",
         subtitle = if (isTurkish) "Müzik, şarj, Face ID, kulaklık & bildirimler" else "Media, charging, Face ID, headphones & alerts",
-        trailingAction = {
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
-            }
-        }
+        trailingAction = { CupertinoSearchCircleButton(onClick = onOpenSearch) }
     ) {
         CupertinoGroupedSection(header = if (isTurkish) "Aktif Modüller" else "Active Modules") {
             CupertinoSettingRow(
@@ -235,32 +227,33 @@ fun ModulesTabScreen(
                 checked = settings.showChargingDetails,
                 onCheckedChange = { on -> onUpdate { it.copy(showChargingDetails = on) } }
             )
-            CupertinoDivider(startIndentDp = 14)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    ChargingAnimationStyle.FLUID_WAVE to "Dalga",
-                    ChargingAnimationStyle.NEON_RING to "Neon",
-                    ChargingAnimationStyle.SPARKLE_PARTICLES to "Parıltı",
-                    ChargingAnimationStyle.CLASSIC_IOS_BATTERY to "iOS"
-                ).forEach { (style, label) ->
-                    val selected = settings.chargingAnimationStyle == style
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) c.green.copy(alpha = 0.14f) else c.secondaryCard.copy(alpha = 0.45f))
-                            .border(if (selected) 2.dp else 1.dp, if (selected) c.green else c.separator.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .clickable { onUpdate { it.copy(chargingAnimationStyle = style) } }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        ChargingIndicatorCanvas(78, style, c.green, true, selected, Modifier.size(48.dp, 26.dp))
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(label, color = c.label, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
+            CupertinoDivider(startIndentDp = 16)
+            val chargeStyles = listOf(
+                Triple(ChargingAnimationStyle.FLUID_WAVE, if (isTurkish) "Akıcı Dalga" else "Fluid Wave", if (isTurkish) "Sıvı dalga dolgusu" else "Liquid wave fill"),
+                Triple(ChargingAnimationStyle.NEON_RING, if (isTurkish) "Neon Halka" else "Neon Ring", if (isTurkish) "Parlak halka animasyonu" else "Glowing ring animation"),
+                Triple(ChargingAnimationStyle.SPARKLE_PARTICLES, if (isTurkish) "Parıltı Parçacıkları" else "Sparkle Particles", if (isTurkish) "Yükselen parıltı efektleri" else "Rising particle sparkles"),
+                Triple(ChargingAnimationStyle.CLASSIC_IOS_BATTERY, if (isTurkish) "Klasik iOS Pil" else "Classic iOS Battery", if (isTurkish) "Sade yeşil iOS pil göstergesi" else "Minimal green iOS pill")
+            )
+            chargeStyles.forEachIndexed { idx, (style, title, desc) ->
+                if (idx > 0) CupertinoDivider()
+                val selected = settings.chargingAnimationStyle == style
+                CupertinoCheckmarkRow(
+                    title = title,
+                    subtitle = desc,
+                    selected = selected,
+                    leadingBadge = {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 28.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color(0xFF0A0A0C)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ChargingIndicatorCanvas(78, style, c.green, true, selected, Modifier.size(34.dp, 18.dp))
+                        }
+                    },
+                    onClick = { onUpdate { it.copy(chargingAnimationStyle = style) } }
+                )
             }
         }
 
@@ -316,7 +309,7 @@ fun ModulesTabScreen(
         }
 
         CupertinoGroupedSection(header = if (isTurkish) "Sistem, Dil & Güncelleme" else "System, Language & Updates") {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 CupertinoSegmentedControl(
                     items = AppLanguage.entries,
                     selectedItem = settings.language,
@@ -349,18 +342,27 @@ fun ModulesTabScreen(
     if (showAppFilterDialog) {
         AlertDialog(
             onDismissRequest = { showAppFilterDialog = false },
+            containerColor = Color(0xFF1C1C1E),
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
             title = { Text(if (isTurkish) "Bildirim Uygulama Filtresi" else "Notification App Filter", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     installedApps.forEach { (pkg, label) ->
                         val allowed = !settings.excludedNotificationPackages.contains(pkg)
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                onUpdate { s ->
-                                    val next = if (allowed) s.excludedNotificationPackages + pkg else s.excludedNotificationPackages - pkg
-                                    s.copy(excludedNotificationPackages = next)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onUpdate { s ->
+                                        val next = if (allowed) s.excludedNotificationPackages + pkg else s.excludedNotificationPackages - pkg
+                                        s.copy(excludedNotificationPackages = next)
+                                    }
                                 }
-                            }.padding(vertical = 8.dp),
+                                .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(label, color = c.label, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -370,7 +372,7 @@ fun ModulesTabScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAppFilterDialog = false }) { Text(if (isTurkish) "Kapat" else "Close") }
+                TextButton(onClick = { showAppFilterDialog = false }) { Text(if (isTurkish) "Kapat" else "Close", color = c.blue) }
             }
         )
     }
@@ -378,6 +380,9 @@ fun ModulesTabScreen(
     if (showCollisionGuide) {
         AlertDialog(
             onDismissRequest = { showCollisionGuide = false },
+            containerColor = Color(0xFF1C1C1E),
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
             title = { Text(if (isTurkish) "Çakışmayı Önle" else "Prevent Heads-Up Collisions", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -394,7 +399,7 @@ fun ModulesTabScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showCollisionGuide = false }) { Text(if (isTurkish) "Tamam" else "OK") }
+                TextButton(onClick = { showCollisionGuide = false }) { Text(if (isTurkish) "Tamam" else "OK", color = c.blue) }
             }
         )
     }

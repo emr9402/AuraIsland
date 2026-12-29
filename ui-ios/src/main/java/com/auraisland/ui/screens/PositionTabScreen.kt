@@ -3,6 +3,7 @@ package com.auraisland.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,22 +32,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.CutoutPlacementMode
-import com.auraisland.overlay.ui.IslandPreviewWidget
 import com.auraisland.presets.DevicePresetRepository
 import com.auraisland.presets.model.DevicePreset
 import com.auraisland.ui.components.CupertinoDivider
 import com.auraisland.ui.components.CupertinoGroupedSection
 import com.auraisland.ui.components.CupertinoScaffold
+import com.auraisland.ui.components.CupertinoSearchCircleButton
 import com.auraisland.ui.components.CupertinoSegmentedControl
 import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoStepperSliderRow
 import com.auraisland.ui.components.CupertinoSwitchRow
+import com.auraisland.ui.components.ExpandedCardSizeControlsSection
 import com.auraisland.ui.theme.CupertinoTheme
 import kotlin.math.max
 import kotlin.math.min
@@ -95,20 +98,9 @@ fun PositionTabScreen(
 
     CupertinoScaffold(
         title = if (isTurkish) "Konum" else "Position",
-        subtitle = if (isTurkish) "Çentik yerleşimi, kamera çapası ve kompakt genişlik" else "Notch placement, anchor & compact width",
-        trailingAction = {
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
-            }
-        }
+        subtitle = if (isTurkish) "Çentik yerleşimi, boyut & hazır cihaz profilleri" else "Notch placement, sizing & device presets",
+        trailingAction = { CupertinoSearchCircleButton(onClick = onOpenSearch) }
     ) {
-        IslandPreviewWidget(
-            settings = settings,
-            isTurkish = isTurkish,
-            showDemoChips = false,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
         CupertinoGroupedSection(
             header = if (isTurkish) "Konum Modu (Çentik Yerleşimi)" else "Placement Mode",
             footer = if (isTurkish) {
@@ -117,7 +109,7 @@ fun PositionTabScreen(
                 "Below Cutout (Recommended): Places the island directly under the camera cutout so text is never obscured."
             }
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 CupertinoSegmentedControl(
                     items = CutoutPlacementMode.entries,
                     selectedItem = settings.cutoutPlacementMode,
@@ -135,12 +127,12 @@ fun PositionTabScreen(
         CupertinoGroupedSection(
             header = if (isTurkish) "Hizalama Modu (Kenar Kamera Düzeltmesi)" else "Anchor Mode",
             footer = if (isTurkish) {
-                "Huawei P40 / P40 Pro / Mate 40 gibi sol kenar kameralı cihazlarda 'Sol Kenar' modunu seçerek adanın yalnızca sağa uzamasını sağlayın."
+                "Huawei P40 / P40 Pro / Mate 40 gibi sol kenar kameralı cihazlarda 'Sol (P40)' modunu seçerek adanın yalnızca sağa uzamasını sağlayın."
             } else {
                 "For left-corner cameras (Huawei P40 / P40 Pro / Mate 40), pick Left Edge so the island expands strictly to the right."
             }
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 CupertinoSegmentedControl(
                     items = AnchorMode.entries,
                     selectedItem = settings.anchorMode,
@@ -186,6 +178,12 @@ fun PositionTabScreen(
                 onClick = onAutoDetectCutout
             )
         }
+
+        ExpandedCardSizeControlsSection(
+            settings = settings,
+            isTurkish = isTurkish,
+            onUpdate = onUpdate
+        )
 
         CupertinoGroupedSection(header = if (isTurkish) "Konum (0,5 dp hassasiyet)" else "Offset (0.5 dp precision)") {
             CupertinoStepperSliderRow(
@@ -254,30 +252,47 @@ fun PositionTabScreen(
                 valueLabel = "%.1f dp".format(settings.cornerRadiusDp),
                 onValueChange = { v -> onUpdate { it.copy(cornerRadiusDp = v) } }
             )
-            CupertinoDivider(startIndentDp = 16)
-            CupertinoSwitchRow(
-                title = if (isTurkish) "Geniş kart" else "Wide expanded card",
-                subtitle = if (isTurkish) "Açık kartlar ekranın iki yanına kadar genişlesin" else "Expand cards close to screen edges",
-                checked = settings.wideExpandedCard,
-                onCheckedChange = { on -> onUpdate { it.copy(wideExpandedCard = on) } },
-                icon = Icons.Rounded.OpenInFull,
-                iconColor = c.indigo
-            )
         }
 
         CupertinoGroupedSection(
             header = if (isTurkish) "Hazır Telefon Profilleri (${filteredPresets.size})" else "Device Presets (${filteredPresets.size})"
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(if (isTurkish) "Model ara (P40, A17 5G, A36 5G, Deliksiz...)" else "Search model (P40, A17 5G, S25, No Cutout...)") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF2C2C2E))
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = if (isTurkish) "Model ara (P40, A17 5G, A36 5G, Deliksiz...)" else "Search model (P40, A17 5G, S25...)",
+                                color = Color(0xFF8E8E93),
+                                fontSize = 14.sp,
+                                maxLines = 1
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            cursorBrush = SolidColor(c.blue),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -291,19 +306,24 @@ fun PositionTabScreen(
             }
 
             filteredPresets.forEachIndexed { idx, preset ->
-                if (idx > 0) CupertinoDivider(startIndentDp = 14)
+                if (idx > 0) CupertinoDivider(startIndentDp = 16)
                 val selected = settings.selectedPresetId == preset.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { applyPreset(preset) }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { applyPreset(preset) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "${preset.brand} · ${preset.modelName}",
-                            color = c.label, fontSize = 15.sp,
+                            color = c.label,
+                            fontSize = 15.sp,
+                            letterSpacing = (-0.2).sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         )
                         val anchorTag = when (preset.anchorMode) {
@@ -313,10 +333,11 @@ fun PositionTabScreen(
                         }
                         Text(
                             "$anchorTag · ${preset.cutoutType.name} · Y:${preset.offsetYDp.toInt()} · ${preset.compactWidthDp.toInt()}×${preset.compactHeightDp.toInt()}",
-                            color = c.secondaryLabel, fontSize = 11.sp
+                            color = c.secondaryLabel,
+                            fontSize = 11.sp
                         )
                     }
-                    if (selected) Icon(Icons.Rounded.Check, null, tint = c.blue, modifier = Modifier.size(20.dp))
+                    if (selected) Icon(Icons.Rounded.Check, null, tint = c.blue, modifier = Modifier.size(19.dp))
                 }
             }
         }
@@ -330,7 +351,11 @@ private fun PresetBrandChip(label: String, selected: Boolean, onClick: () -> Uni
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) c.blue else c.secondaryCard)
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(label, color = if (selected) Color.White else c.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)

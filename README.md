@@ -1,9 +1,9 @@
-# AuraIsland v3.0.0 🏝️
+# AuraIsland v3.1.0 🏝️
 
-> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için ultra akıcı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), **4 açılma düzeni**, **5 kademeli ışık hüzmeli fener**, **3D küre Yüz Tanıma**, Inter fontlu 5 sekmeli iOS tasarımlı açık kaynaklı Dinamik Ada uygulaması.
+> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için ultra akıcı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), **zarif iPhone oranlı açık kartlar**, **4 açılma düzeni**, **5 kademeli ışık hüzmeli fener**, **3D küre Yüz Tanıma** ve %100 OLED koyu **iOS Settings (Inter font)** tasarımlı açık kaynaklı Dinamik Ada uygulaması.
 
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028--35)-34C759?logo=android)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Release-v3.0.0-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v3.0.0)
+[![Version](https://img.shields.io/badge/Release-v3.1.0-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v3.1.0)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4)](https://developer.android.com/jetpack/compose)
 [![Zero GMS](https://img.shields.io/badge/GMS%20%2F%20Firebase-Zero-success)](#-gizlilik--privacy)
@@ -11,7 +11,16 @@
 
 ---
 
-## 🆕 v3.0.0 Yenilikleri (What's New)
+## 🆕 v3.1.0 Yenilikleri (What's New)
+
+- **Küçültülmüş Zarif iPhone Kart Oranları:** Varsayılan açık kart genişliği `296 dp` (`wideExpandedCard = false`), `14 dp` iç boşluk, dengeli yükseklikler (Müzik `154 dp`, Bildirim/WhatsApp `124 dp`, Şarj `90 dp`, Arama `88 dp`).
+- **Tam Boyut & Yazı Özelleştirme (`Görünüm` & `Konum`):** `Dar (272 dp) | Normal (296 dp) | Tam Geniş` iOS Segmented Control, `Geniş Kart` anahtarı, `240–360 dp` genişlik sürgüsü (`−`/`+`), `Açık Kart Ölçeği` (`Küçük/Normal/Büyük`) ve `Yazı Boyutu` (`Küçük/Normal/Büyük`).
+- **Sıfır Ripple & Kesintisiz Hitbox/Gölge:** Overlay üzerindeki tüm Material ripple efektleri kaldırıldı (yumuşak `0.97f` yay basılma efekti). `WindowManager` ve kök Compose alanına **`16 dp` şeffaf güvenlik boşluğu** ve layout tabanlı düşüş eklendi; kenar ve parlama efektleri görünmez sınırda asla kesilmez.
+- **Sabit & Ortalanmış 5 Sekmeli OLED Alt Bar:** `Scaffold` + `innerPadding` ile kayan içerik alt barın arkasına geçmez; 5 sekme eşit `weight(1f)` ile `58 dp` opak `#0E0E10` barda milimetrik ortalanır.
+- **%100 Birebir iOS Settings Arayüzü:** Kaba 2×2 bloklar ve dev önizleme kutuları kaldırıldı; `32 sp Bold` başlık, yuvarlak `🔍` arama, `14 dp` `#1C1C1E` dikey liste grupları, `28 dp` / `7 dp` köşeli ikonlar, `#0A84FF` mavi onay işareti `✓`, kayan haplı `CupertinoSegmentedControl` ve `#000000` OLED koyu zemin.
+- **Sabit İmza:** `aura-release.jks` sabit imzası ve `versionCode 30100` ile `v3.0.0` üzerine sorunsuz güncellenir.
+
+## 🆕 v3.0.0 Yenilikleri
 
 - **4 Açılma Düzeni + Otomatik Önizleme:** `Damla` (parlak kenarlı sıvı orb), `Uydu` (yan baloncukla ayrık kart), `Split` (yan yaylarla ayrık kart) ve `Klasik` (tek hap büyüme). Düzen değiştirince ada otomatik önizlenir.
 - **Çoklu Kart Geçişi:** Birden fazla etkinlik aktifken (Kayıt + Navigasyon + Arama + Müzik) açık kartı sola/sağa kaydırarak veya üstteki mini baloncuktan geçiş.
@@ -19,7 +28,6 @@
 - **Yüz Tanıma (`Hap` / `Büyük kart`):** Büyük kartta dönen **yeşil 3D tel kafes küre** → gülen yeşil Face ID geçişi; Hap modunda solda kilit + sağda yeşil tarama halkası.
 - **Özel Canlı Kartlar:** Ekran Kaydı (`0:36` + kırmızı dalga formu + Duraklat/Durdur), Navigasyon (`350 m` + `Atatürk Caddesi` + `Navigasyondan çık`), Zamanlayıcı (amber `Duraklat` / `İptal` + parlayan turuncu çubuk), Şarj canlı telemetri (`24,0 W • 4,1 V • 31,5 °C`), Kafa Üstü kulaklık (`JBL Tune 570BT`, `%74`).
 - **Hizalama Rehberi & Tüm Modüller (11/11):** Gerçek ekranda yeşil kamera halkası, `Kamera deliğine hizala`, `Deliksiz Ekran` profili, `Tüm Modüller (11/11)` alt sayfası ve markalı Splash logosu.
-- **Kalıcı İmza & Sıfır Uyarı:** `aura-release.jks` sabit imzası (`versionCode 30000`) ile v2.2.0 üzerine sorunsuz kurulur.
 
 ## ✨ Öne Çıkan Özellikler (v2.0+)
 

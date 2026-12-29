@@ -216,21 +216,33 @@ class IslandWindowManager(
                 params.flags = flags
 
                 val density = context.resources.displayMetrics.density
+                val safetyPx = (com.auraisland.core.layout.IslandLayoutMath.OVERLAY_SAFETY_BUFFER_DP * density).toInt()
                 val anchor = settings.resolvedAnchor()
                 val wasExpanded = lastMode == IslandMode.EXPANDED
                 lastMode = ui.mode
                 val isDetachedLayout = settings.expansionLayoutStyle != ExpansionLayoutStyle.CLASSIC
 
-                if (ui.mode == IslandMode.EXPANDED || (!suppressed && settings.showAlignmentGuide)) {
+                // Top 16dp transparent drawing cushion so upward bounce/glow never clips
+                params.y = -safetyPx
+
+                if (settings.showAlignmentGuide && !suppressed) {
                     collapseWidthJob?.cancel()
                     collapseWidthJob = null
                     params.width = WindowManager.LayoutParams.MATCH_PARENT
                     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     params.x = 0
                     safeUpdateLayout(view, params)
+                } else if (ui.mode == IslandMode.EXPANDED) {
+                    collapseWidthJob?.cancel()
+                    collapseWidthJob = null
+                    // WRAP_CONTENT keeps outside screen edges passing touches straight through and triggers ACTION_OUTSIDE
+                    params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                    params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    params.x = 0
+                    safeUpdateLayout(view, params)
                 } else if (wasExpanded && isDetachedLayout && !shouldHide) {
-                    // Keep MATCH_PARENT briefly while the reverse detached transition retracts cleanly into the pill
-                    params.width = WindowManager.LayoutParams.MATCH_PARENT
+                    // Keep centered WRAP_CONTENT briefly while the reverse detached transition retracts cleanly
+                    params.width = WindowManager.LayoutParams.WRAP_CONTENT
                     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     params.x = 0
                     safeUpdateLayout(view, params)
@@ -247,7 +259,10 @@ class IslandWindowManager(
                                 AnchorMode.RIGHT_EDGE -> Gravity.TOP or Gravity.END
                                 else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
                             }
-                            params.x = if (liveAnchor == AnchorMode.CENTER) (liveSettings.offsetXDp * density).toInt() else 0
+                            params.x = when (liveAnchor) {
+                                AnchorMode.LEFT_EDGE, AnchorMode.RIGHT_EDGE -> -safetyPx
+                                else -> (liveSettings.offsetXDp * density).toInt()
+                            }
                             safeUpdateLayout(view, params)
                         }
                     }
@@ -258,7 +273,10 @@ class IslandWindowManager(
                         AnchorMode.RIGHT_EDGE -> Gravity.TOP or Gravity.END
                         else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     }
-                    params.x = if (anchor == AnchorMode.CENTER) (settings.offsetXDp * density).toInt() else 0
+                    params.x = when (anchor) {
+                        AnchorMode.LEFT_EDGE, AnchorMode.RIGHT_EDGE -> -safetyPx
+                        else -> (settings.offsetXDp * density).toInt()
+                    }
                     safeUpdateLayout(view, params)
                 }
             }

@@ -167,6 +167,20 @@ enum class FaceIdDisplayStyle {
 }
 
 @Serializable
+enum class ExpandedCardWidthPreset {
+    NARROW,     // Dar (272 dp)
+    NORMAL,     // Normal (296 dp) — default
+    FULL_WIDTH  // Tam Geniş (Ekran - 24 dp)
+}
+
+@Serializable
+enum class UiScaleOption(val factor: Float) {
+    SMALL(0.88f),  // Küçük
+    NORMAL(1.00f), // Normal
+    LARGE(1.14f)   // Büyük
+}
+
+@Serializable
 enum class AppLanguage {
     TURKISH,
     ENGLISH,
@@ -235,7 +249,11 @@ data class AuraSettings(
     val maxCompactWidthDp: Float = 144f,
     val compactHeightDp: Float = 36f,
     val cornerRadiusDp: Float = 24f,
-    val wideExpandedCard: Boolean = true,
+    val wideExpandedCard: Boolean = false,
+    val expandedCardWidthPreset: ExpandedCardWidthPreset = ExpandedCardWidthPreset.NORMAL,
+    val expandedCardWidthDp: Float = 296f,
+    val expandedCardScale: UiScaleOption = UiScaleOption.NORMAL,
+    val cardFontScale: UiScaleOption = UiScaleOption.NORMAL,
 
     // Live activity toggles (11 individual modules)
     val enableAllModules: Boolean = true,

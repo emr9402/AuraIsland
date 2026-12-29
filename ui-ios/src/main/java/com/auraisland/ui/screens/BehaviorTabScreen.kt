@@ -2,6 +2,7 @@ package com.auraisland.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,14 +16,11 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +41,7 @@ import com.auraisland.core.model.SpringFlexibility
 import com.auraisland.ui.components.CupertinoDivider
 import com.auraisland.ui.components.CupertinoGroupedSection
 import com.auraisland.ui.components.CupertinoScaffold
+import com.auraisland.ui.components.CupertinoSearchCircleButton
 import com.auraisland.ui.components.CupertinoSegmentedControl
 import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoSwitchRow
@@ -61,14 +60,10 @@ fun BehaviorTabScreen(
     CupertinoScaffold(
         title = if (isTurkish) "Davranış" else "Behavior",
         subtitle = if (isTurkish) "Animasyon fiziği, kısayollar ve çakışma kuralları" else "Spring physics, shortcuts & suppression rules",
-        trailingAction = {
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
-            }
-        }
+        trailingAction = { CupertinoSearchCircleButton(onClick = onOpenSearch) }
     ) {
         CupertinoGroupedSection(header = if (isTurkish) "Animasyon" else "Animation") {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 Text(if (isTurkish) "Hız" else "Speed", color = c.secondaryLabel, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(6.dp))
                 CupertinoSegmentedControl(
@@ -102,9 +97,13 @@ fun BehaviorTabScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(c.blue)
-                        .clickable { onTestAnimation() }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onTestAnimation
+                        )
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {

@@ -241,8 +241,8 @@ fun IslandPreviewWidget(
     ) {
         val isDetached = settings.expansionLayoutStyle != ExpansionLayoutStyle.CLASSIC
         val previewHeight = when {
-            demoState.mode == IslandMode.EXPANDED && isDetached -> 282.dp
-            demoState.mode == IslandMode.EXPANDED -> 230.dp
+            demoState.mode == IslandMode.EXPANDED && isDetached -> 244.dp
+            demoState.mode == IslandMode.EXPANDED -> 196.dp
             else -> 58.dp
         }
         Box(
@@ -316,7 +316,7 @@ fun IslandPreviewWidget(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (selected) Color.White else Color.Black.copy(alpha = 0.28f))
-                            .clickable {
+                            .iosSpringClickable(pressScale = 0.94f) {
                                 selectedDemo = demo
                                 expanded = demo == PreviewDemoMode.DOCK
                             }

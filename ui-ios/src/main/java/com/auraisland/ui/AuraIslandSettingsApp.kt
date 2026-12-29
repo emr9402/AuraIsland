@@ -2,11 +2,14 @@ package com.auraisland.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +28,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,7 +89,7 @@ fun AuraIslandSettingsApp(
     settingsRepository: SettingsRepository,
     presetRepository: DevicePresetRepository,
     permissions: PermissionStatus,
-    appVersionName: String = "3.0.0",
+    appVersionName: String = "3.1.0",
     bluetoothPermissionGranted: Boolean = false,
     updateInfo: UpdateInfo? = null,
     updateDownloadProgress: Float? = null,
@@ -127,9 +131,9 @@ fun AuraIslandSettingsApp(
         if (newLang != oldLang) onLanguageChanged(newLang)
     }
 
-    AuraCupertinoTheme {
+    AuraCupertinoTheme(darkTheme = true) {
         val c = CupertinoTheme.colors
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().background(c.background)) {
             NavHost(navController = navController, startDestination = startDestination) {
                 composable(Routes.ONBOARDING) {
                     OnboardingWizardScreen(
@@ -146,71 +150,80 @@ fun AuraIslandSettingsApp(
                     )
                 }
                 composable(Routes.TABS) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        when (selectedTab) {
-                            0 -> IslandTabScreen(
-                                settings = settings,
-                                permissions = permissions,
-                                appVersionName = appVersionName,
+                    Scaffold(
+                        containerColor = c.background,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        bottomBar = {
+                            IosBottomTabBar(
+                                selectedTab = selectedTab,
                                 isTurkish = isTurkish,
-                                updateInfo = updateInfo,
-                                updateDownloadProgress = updateDownloadProgress,
-                                onDownloadUpdate = onDownloadUpdate,
-                                onOpenSearch = { showSearch = true },
-                                onUpdate = updateSettings,
-                                onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
-                                onOpenBatteryAdvisor = { navController.navigate(Routes.BATTERY_ADVISOR) },
-                                onTriggerDemoOnIsland = onTriggerDemoOnIsland,
-                                onShowAllPreview = onShowAllPreview,
-                                onClearIsland = onClearIsland
-                            )
-                            1 -> PositionTabScreen(
-                                settings = settings,
-                                presetRepository = presetRepository,
-                                isTurkish = isTurkish,
-                                onOpenSearch = { showSearch = true },
-                                onUpdate = updateSettings,
-                                onAutoDetectCutout = onAutoDetectCutout
-                            )
-                            2 -> AppearanceTabScreen(
-                                settings = settings,
-                                isTurkish = isTurkish,
-                                onOpenSearch = { showSearch = true },
-                                onOpenStudio = { navController.navigate(Routes.STUDIO) },
-                                onPreviewLayout = onPreviewLayout,
-                                onUpdate = updateSettings
-                            )
-                            3 -> BehaviorTabScreen(
-                                settings = settings,
-                                isTurkish = isTurkish,
-                                onOpenSearch = { showSearch = true },
-                                onUpdate = updateSettings,
-                                onTestAnimation = onTestAnimation
-                            )
-                            else -> ModulesTabScreen(
-                                settings = settings,
-                                appVersionName = appVersionName,
-                                isTurkish = isTurkish,
-                                bluetoothPermissionGranted = bluetoothPermissionGranted,
-                                onOpenSearch = { showSearch = true },
-                                onOpenAllModules = { navController.navigate(Routes.ALL_MODULES) },
-                                onUpdate = updateSettings,
-                                onRequestBluetoothPermission = onRequestBluetoothPermission,
-                                onOpenNotificationAccess = onOpenNotificationAccess,
-                                onOpenBatterySettings = onOpenBatterySettings,
-                                onCheckUpdates = onCheckUpdates,
-                                onOpenDockEditor = { navController.navigate(Routes.DOCK_EDITOR) },
-                                onStartStopwatch = onStartStopwatch
+                                onSelectTab = { selectedTab = it }
                             )
                         }
-
-                        // Frosted 5-Tab iOS Bottom Bar
-                        IosBottomTabBar(
-                            selectedTab = selectedTab,
-                            isTurkish = isTurkish,
-                            onSelectTab = { selectedTab = it },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(c.background)
+                                .padding(innerPadding)
+                        ) {
+                            when (selectedTab) {
+                                0 -> IslandTabScreen(
+                                    settings = settings,
+                                    permissions = permissions,
+                                    appVersionName = appVersionName,
+                                    isTurkish = isTurkish,
+                                    updateInfo = updateInfo,
+                                    updateDownloadProgress = updateDownloadProgress,
+                                    onDownloadUpdate = onDownloadUpdate,
+                                    onOpenSearch = { showSearch = true },
+                                    onUpdate = updateSettings,
+                                    onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
+                                    onOpenBatteryAdvisor = { navController.navigate(Routes.BATTERY_ADVISOR) },
+                                    onTriggerDemoOnIsland = onTriggerDemoOnIsland,
+                                    onShowAllPreview = onShowAllPreview,
+                                    onClearIsland = onClearIsland
+                                )
+                                1 -> PositionTabScreen(
+                                    settings = settings,
+                                    presetRepository = presetRepository,
+                                    isTurkish = isTurkish,
+                                    onOpenSearch = { showSearch = true },
+                                    onUpdate = updateSettings,
+                                    onAutoDetectCutout = onAutoDetectCutout
+                                )
+                                2 -> AppearanceTabScreen(
+                                    settings = settings,
+                                    isTurkish = isTurkish,
+                                    onOpenSearch = { showSearch = true },
+                                    onOpenStudio = { navController.navigate(Routes.STUDIO) },
+                                    onPreviewLayout = onPreviewLayout,
+                                    onUpdate = updateSettings
+                                )
+                                3 -> BehaviorTabScreen(
+                                    settings = settings,
+                                    isTurkish = isTurkish,
+                                    onOpenSearch = { showSearch = true },
+                                    onUpdate = updateSettings,
+                                    onTestAnimation = onTestAnimation
+                                )
+                                else -> ModulesTabScreen(
+                                    settings = settings,
+                                    appVersionName = appVersionName,
+                                    isTurkish = isTurkish,
+                                    bluetoothPermissionGranted = bluetoothPermissionGranted,
+                                    onOpenSearch = { showSearch = true },
+                                    onOpenAllModules = { navController.navigate(Routes.ALL_MODULES) },
+                                    onUpdate = updateSettings,
+                                    onRequestBluetoothPermission = onRequestBluetoothPermission,
+                                    onOpenNotificationAccess = onOpenNotificationAccess,
+                                    onOpenBatterySettings = onOpenBatterySettings,
+                                    onCheckUpdates = onCheckUpdates,
+                                    onOpenDockEditor = { navController.navigate(Routes.DOCK_EDITOR) },
+                                    onStartStopwatch = onStartStopwatch
+                                )
+                            }
+                        }
                     }
                 }
                 composable(Routes.STUDIO) {
@@ -302,28 +315,46 @@ private fun IosBottomTabBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(c.card.copy(alpha = 0.94f))
-            .navigationBarsPadding()
+            .background(Color(0xFF0E0E10))
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = c.separator.copy(alpha = 0.6f))
+        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF2C2C2E))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(58.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { (idx, icon, label) ->
                 val selected = idx == selectedTab
-                val tint = if (selected) c.blue else c.tertiaryLabel
+                val tint = if (selected) c.blue else Color(0xFF8E8E93)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectTab(idx) }
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectTab(idx) }
                 ) {
-                    Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(label, color = tint, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        letterSpacing = (-0.1).sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -346,7 +377,8 @@ private fun SettingsSearchDialog(
             SearchEntry(if (isTurkish) "Pil Önerileri (OLED Eco Modu)" else "Battery Tips (OLED Eco)", "pil battery oled eco öneri tasarruf", -2),
             SearchEntry(if (isTurkish) "Tüm Modüller (11/11)" else "All Modules (11/11)", "tüm modüller 11 kayıt navigasyon skor", -3),
             SearchEntry(if (isTurkish) "Boşta Görünüm (Hap / Gizli / Kapalı)" else "Idle Display Mode", "idle boşta hap gizli kapalı", 0),
-            SearchEntry(if (isTurkish) "Önizle Izgarası (15 Modül)" else "Preview Grid (15 Modules)", "önizle müzik dock fener şarj yüz tanıma skor kayıt navigasyon", 0),
+            SearchEntry(if (isTurkish) "Canlı Önizleme Listesi (15 Modül)" else "Live Preview List (15 Modules)", "önizle müzik dock fener şarj yüz tanıma skor kayıt navigasyon", 0),
+            SearchEntry(if (isTurkish) "Açık Kart Boyutu & Yazı" else "Expanded Card Size & Font", "kart boyut dar normal tam geniş yükseklik ölçek yazı", 1),
             SearchEntry(if (isTurkish) "Hizalama Rehberi & Kamera Deliğine Hizala" else "Alignment Guide & Snap", "hizalama rehber yeşil halka kamera deliği", 1),
             SearchEntry(if (isTurkish) "Çentiğin Altında / Deliksiz Ekran" else "Below Notch / No Cutout", "çentik notch alt üst a17 5g deliksiz", 1),
             SearchEntry(if (isTurkish) "P40 Sol Kenar / Cihaz Profilleri" else "P40 Left Edge & Presets", "p40 sol sağ merkez hizalama samsung a17 a36 s25 pixel", 1),
@@ -365,16 +397,27 @@ private fun SettingsSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1C1C1E),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
         title = { Text(if (isTurkish) "Ayarlarda Ara" else "Search Settings", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    placeholder = { Text(if (isTurkish) "Damla, uydu, fener, rehber..." else "Droplet, satellite, torch...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color(0xFF8E8E93)) },
+                    placeholder = { Text(if (isTurkish) "Damla, uydu, fener, boyut..." else "Droplet, satellite, size...", color = Color(0xFF8E8E93)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF2C2C2E),
+                        unfocusedContainerColor = Color(0xFF2C2C2E),
+                        focusedBorderColor = c.blue,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -383,7 +426,10 @@ private fun SettingsSearchDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable {
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
                                 when (entry.targetTab) {
                                     -1 -> onOpenStudio()
                                     -2 -> onOpenBatteryAdvisor()
@@ -391,16 +437,16 @@ private fun SettingsSearchDialog(
                                     else -> onSelectTab(entry.targetTab)
                                 }
                             }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                            .padding(vertical = 9.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(entry.title, color = c.label, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(entry.title, color = c.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(if (isTurkish) "Kapat" else "Close") }
+            TextButton(onClick = onDismiss) { Text(if (isTurkish) "Kapat" else "Close", color = c.blue) }
         }
     )
 }

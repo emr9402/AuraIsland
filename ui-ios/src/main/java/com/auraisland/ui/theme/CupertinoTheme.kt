@@ -1,6 +1,5 @@
 package com.auraisland.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -150,7 +149,7 @@ object CupertinoTheme {
 
 @Composable
 fun AuraCupertinoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val palette = if (darkTheme) DarkCupertinoColors else LightCupertinoColors

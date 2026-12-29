@@ -5,13 +5,15 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,8 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -34,6 +38,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +79,11 @@ fun CupertinoScaffold(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onBack() }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onBack
+                        )
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -89,7 +98,8 @@ fun CupertinoScaffold(
                             text = backLabel,
                             color = c.blue,
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = (-0.3).sp
                         )
                     }
                 }
@@ -103,7 +113,7 @@ fun CupertinoScaffold(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(if (onBack == null) 14.dp else 2.dp))
+            Spacer(modifier = Modifier.height(if (onBack == null) 12.dp else 2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -112,9 +122,11 @@ fun CupertinoScaffold(
                 Text(
                     text = title,
                     color = c.label,
-                    fontSize = 34.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (onBack == null) {
@@ -122,17 +134,45 @@ fun CupertinoScaffold(
                 }
             }
             if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     color = c.secondaryLabel,
-                    fontSize = 13.sp
+                    fontSize = 12.sp,
+                    letterSpacing = (-0.1).sp
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
             content()
-            Spacer(modifier = Modifier.height(92.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+fun CupertinoSearchCircleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = CupertinoTheme.colors
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(c.card)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = "Search",
+            tint = c.blue,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -148,16 +188,16 @@ fun CupertinoGroupedSection(
             Text(
                 text = header.uppercase(),
                 color = c.secondaryLabel,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
-                letterSpacing = 0.3.sp,
+                letterSpacing = 0.4.sp,
                 modifier = Modifier.padding(start = 16.dp, bottom = 6.dp)
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(c.card),
             content = content
         )
@@ -165,13 +205,13 @@ fun CupertinoGroupedSection(
             Text(
                 text = footer,
                 color = c.secondaryLabel,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
             )
         }
     }
-    Spacer(modifier = Modifier.height(22.dp))
+    Spacer(modifier = Modifier.height(20.dp))
 }
 
 @Composable
@@ -179,7 +219,7 @@ fun CupertinoDivider(startIndentDp: Int = 56) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndentDp.dp),
         thickness = 0.5.dp,
-        color = CupertinoTheme.colors.separator.copy(alpha = 0.65f)
+        color = CupertinoTheme.colors.separator.copy(alpha = 0.72f)
     )
 }
 
@@ -187,12 +227,12 @@ fun CupertinoDivider(startIndentDp: Int = 56) {
 fun CupertinoIconBadge(
     icon: ImageVector,
     backgroundColor: Color,
-    sizeDp: Int = 30
+    sizeDp: Int = 28
 ) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(backgroundColor),
         contentAlignment = Alignment.Center
     ) {
@@ -212,6 +252,7 @@ fun CupertinoSettingRow(
     valueText: String? = null,
     icon: ImageVector? = null,
     iconColor: Color = CupertinoTheme.colors.blue,
+    leadingBadge: (@Composable () -> Unit)? = null,
     showChevron: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
@@ -220,11 +261,22 @@ fun CupertinoSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .let { if (onClick != null) it.clickable { onClick() } else it }
-            .padding(horizontal = 16.dp, vertical = if (subtitle != null) 10.dp else 12.dp),
+            .let {
+                if (onClick != null) {
+                    it.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else it
+            }
+            .padding(horizontal = 16.dp, vertical = if (subtitle != null) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
+        if (leadingBadge != null) {
+            leadingBadge()
+            Spacer(modifier = Modifier.width(12.dp))
+        } else if (icon != null) {
             CupertinoIconBadge(icon = icon, backgroundColor = iconColor)
             Spacer(modifier = Modifier.width(12.dp))
         }
@@ -232,16 +284,19 @@ fun CupertinoSettingRow(
             Text(
                 text = title,
                 color = c.label,
-                fontSize = 17.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Normal,
+                letterSpacing = (-0.3).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = subtitle,
                     color = c.secondaryLabel,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -255,7 +310,8 @@ fun CupertinoSettingRow(
                 Text(
                     text = valueText,
                     color = c.secondaryLabel,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -264,12 +320,44 @@ fun CupertinoSettingRow(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = c.tertiaryLabel,
-                    modifier = Modifier.size(20.dp)
+                    tint = Color(0xFF636366),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
     }
+}
+
+@Composable
+fun CupertinoCheckmarkRow(
+    title: String,
+    subtitle: String? = null,
+    selected: Boolean,
+    icon: ImageVector? = null,
+    iconColor: Color = CupertinoTheme.colors.blue,
+    leadingBadge: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val c = CupertinoTheme.colors
+    CupertinoSettingRow(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        iconColor = iconColor,
+        leadingBadge = leadingBadge,
+        showChevron = false,
+        onClick = onClick,
+        trailing = {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = c.blue,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -293,7 +381,10 @@ fun CupertinoSwitch(
             .size(width = 51.dp, height = 31.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(trackColor)
-            .clickable { onCheckedChange(!checked) }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) }
             .padding(2.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -341,18 +432,23 @@ fun CupertinoSliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = title, color = c.label, fontSize = 15.sp)
+            Text(
+                text = title,
+                color = c.label,
+                fontSize = 15.sp,
+                letterSpacing = (-0.2).sp
+            )
             Text(
                 text = valueLabel,
                 color = c.blue,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -365,7 +461,7 @@ fun CupertinoSliderRow(
                 activeTrackColor = c.blue,
                 inactiveTrackColor = c.secondaryCard
             ),
-            modifier = Modifier.height(30.dp)
+            modifier = Modifier.height(28.dp)
         )
     }
 }
@@ -383,21 +479,33 @@ fun CupertinoStepperSliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = title, color = c.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = title,
+                color = c.label,
+                fontSize = 15.sp,
+                letterSpacing = (-0.2).sp,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(c.secondaryCard)
-                        .clickable { onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive)) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("−", color = c.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -414,7 +522,10 @@ fun CupertinoStepperSliderRow(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(c.secondaryCard)
-                        .clickable { onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive)) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("+", color = c.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -430,7 +541,7 @@ fun CupertinoStepperSliderRow(
                 activeTrackColor = c.blue,
                 inactiveTrackColor = c.secondaryCard
             ),
-            modifier = Modifier.height(28.dp)
+            modifier = Modifier.height(26.dp)
         )
     }
 }
@@ -443,34 +554,57 @@ fun <T> CupertinoSegmentedControl(
     onItemSelected: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val c = CupertinoTheme.colors
-    Row(
+    if (items.isEmpty()) return
+    val selectedIndex = items.indexOf(selectedItem).coerceAtLeast(0)
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.secondaryCard)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .height(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color(0xFF2C2C2E))
+            .padding(2.dp)
     ) {
-        items.forEach { item ->
-            val selected = item == selectedItem
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) c.card else Color.Transparent)
-                    .clickable { onItemSelected(item) }
-                    .padding(PaddingValues(vertical = 7.dp, horizontal = 4.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = labelProvider(item),
-                    color = c.label,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        val segmentWidth = maxWidth / items.size
+        val pillOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+            label = "segmented_pill_offset"
+        )
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(pillOffset.roundToPx(), 0) }
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color(0xFF636366))
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            items.forEach { item ->
+                val selected = item == selectedItem
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onItemSelected(item) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = labelProvider(item),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package com.auraisland.core.layout
 import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.CutoutPlacementMode
+import com.auraisland.core.model.ExpandedCardWidthPreset
 import com.auraisland.core.model.IslandMode
 import com.auraisland.core.model.LiveActivity
 import kotlin.math.max
@@ -27,12 +28,14 @@ data class CutoutSafeZones(
  * - NEVER clips outside screen bounds on edge-camera devices (Huawei P40/P40 Pro LEFT_EDGE),
  *   center-notch devices (Galaxy A17 5G 50dp U-notch), or punch-hole devices (A36 5G, S25 Ultra)
  * - Keeps compact pill width inside 68dp..150dp so status bar icons stay visible
+ * - Keeps expanded card sleek & compact (default 296dp) with 16dp unclipped safety buffer
  * - Computes exact dead-zone gap whenever the island overlaps the camera cutout horizontally & vertically
  */
 object IslandLayoutMath {
 
+    const val OVERLAY_SAFETY_BUFFER_DP = 16f
     private const val EDGE_SAFE_MARGIN_DP = 4f
-    private const val EXPANDED_SAFE_MARGIN_DP = 8f
+    private const val EXPANDED_SAFE_MARGIN_DP = 12f
     private const val CUTOUT_PADDING_DP = 4f
 
     fun computeEffectiveTopOffsetDp(settings: AuraSettings): Float {
@@ -73,18 +76,49 @@ object IslandLayoutMath {
                 (maxCompact - 12f).coerceIn(minCompact, (safeScreen - 68f).coerceAtLeast(minCompact))
             }
             IslandMode.EXPANDED -> when (primary) {
-                is LiveActivity.FaceIdActivity -> 156f // Compact rounded square Face ID card
-                is LiveActivity.FlashlightActivity -> 192f // Rounded square volumetric light-cone card
+                is LiveActivity.FaceIdActivity -> (146f * settings.expandedCardScale.factor).coerceIn(128f, 176f)
+                is LiveActivity.FlashlightActivity -> (176f * settings.expandedCardScale.factor).coerceIn(156f, 208f)
                 else -> {
-                    val maxAllowed = (safeScreen - EXPANDED_SAFE_MARGIN_DP * 2f).coerceAtLeast(300f)
-                    if (settings.wideExpandedCard) {
-                        maxAllowed.coerceAtMost(460f)
+                    val fullWidth = (safeScreen - 24f).coerceIn(240f, 420f)
+                    if (settings.wideExpandedCard || settings.expandedCardWidthPreset == ExpandedCardWidthPreset.FULL_WIDTH) {
+                        fullWidth
                     } else {
-                        348f.coerceAtMost(maxAllowed)
+                        settings.expandedCardWidthDp.coerceIn(240f, 360f).coerceAtMost(fullWidth)
                     }
                 }
             }
         }
+    }
+
+    fun computeExpandedHeightDp(
+        activity: LiveActivity?,
+        settings: AuraSettings,
+        replyBoxOpen: Boolean = false,
+        hasMultiActivities: Boolean = false
+    ): Float {
+        val baseHeight = when (activity) {
+            is LiveActivity.MediaActivity -> 154f
+            is LiveActivity.NotificationActivity -> if (replyBoxOpen) 166f else 124f
+            is LiveActivity.ChargingActivity -> 90f
+            is LiveActivity.CallActivity -> 88f
+            is LiveActivity.BluetoothActivity -> {
+                val hasBat = activity.leftBattery != null || activity.rightBattery != null ||
+                    activity.caseBattery != null || activity.batteryLevel != null
+                if (hasBat) 144f else 88f
+            }
+            is LiveActivity.QuickDockActivity -> 170f
+            is LiveActivity.TimerActivity -> 128f
+            is LiveActivity.StopwatchActivity -> 100f
+            is LiveActivity.RecordingActivity -> 118f
+            is LiveActivity.NavigationActivity -> 134f
+            is LiveActivity.FlashlightActivity -> 192f
+            is LiveActivity.FaceIdActivity -> 144f
+            is LiveActivity.LiveScoreActivity -> 96f
+            else -> 86f
+        }
+        val scaled = (baseHeight * settings.expandedCardScale.factor).coerceAtLeast(76f)
+        val multiDotsExtra = if (hasMultiActivities && activity !is LiveActivity.FlashlightActivity && activity !is LiveActivity.FaceIdActivity) 14f else 0f
+        return scaled + multiDotsExtra
     }
 
     fun computeHorizontalBoundsDp(

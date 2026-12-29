@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -116,22 +115,22 @@ fun ExpandedFlashlightVolumetricCard(
                     }
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        // Close / Power off top-right button
+        // Close / Power off top-right button (zero ripple)
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(26.dp)
                 .align(Alignment.TopEnd)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.14f))
-                .clickable {
+                .iosSpringClickable(pressScale = 0.90f) {
                     onSetTorchLevel(0)
                     onDismiss()
                 },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Feneri kapat", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.Close, contentDescription = "Feneri kapat", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
         }
 
         Column(
@@ -142,7 +141,7 @@ fun ExpandedFlashlightVolumetricCard(
             Text(
                 text = "El Feneri",
                 color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.Start)
             )
@@ -150,7 +149,7 @@ fun ExpandedFlashlightVolumetricCard(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
+                    .height(108.dp)
             ) {
                 val w = size.width
                 val h = size.height
@@ -299,11 +298,11 @@ fun ExpandedFlashlightVolumetricCard(
                         val active = step <= currentLevel
                         Box(
                             modifier = Modifier
-                                .width(22.dp)
+                                .width(20.dp)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(if (active) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.20f))
-                                .clickable {
+                                .iosSpringClickable(pressScale = 0.90f) {
                                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onInteraction()
                                     onSetTorchLevel(step)

@@ -353,16 +353,16 @@ fun BluetoothBatteryRingsSection(
     val hasSplit = leftBattery != null || rightBattery != null || caseBattery != null
     if (!hasSplit && overallBattery == null) return
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(6.dp))
     if (hasSplit) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            leftBattery?.let { CircularBatteryRing(label = "Sol", level = it, ringSize = 48.dp) }
-            rightBattery?.let { CircularBatteryRing(label = "Sağ", level = it, ringSize = 48.dp) }
-            caseBattery?.let { CircularBatteryRing(label = "Kılıf", level = it, ringSize = 48.dp) }
+            leftBattery?.let { CircularBatteryRing(label = "Sol", level = it, ringSize = 42.dp, strokeDp = 3.5.dp) }
+            rightBattery?.let { CircularBatteryRing(label = "Sağ", level = it, ringSize = 42.dp, strokeDp = 3.5.dp) }
+            caseBattery?.let { CircularBatteryRing(label = "Kılıf", level = it, ringSize = 42.dp, strokeDp = 3.5.dp) }
         }
     } else if (overallBattery != null) {
         Row(
@@ -370,7 +370,7 @@ fun BluetoothBatteryRingsSection(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircularBatteryRing(label = "Pil", level = overallBattery, ringSize = 58.dp, strokeDp = 5.dp)
+            CircularBatteryRing(label = "Pil", level = overallBattery, ringSize = 50.dp, strokeDp = 4.5.dp)
         }
     }
 }
