@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -48,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.auraisland.core.battery.BatteryAdvisor
+import com.auraisland.core.battery.BatteryRating
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.IdleDisplayMode
 import com.auraisland.core.update.UpdateInfo
@@ -65,7 +68,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 fun IslandTabScreen(
     settings: AuraSettings,
     permissions: PermissionStatus,
-    appVersionName: String = "2.1.2",
+    appVersionName: String = "2.2.0",
     isTurkish: Boolean,
     updateInfo: UpdateInfo?,
     updateDownloadProgress: Float?,
@@ -73,6 +76,7 @@ fun IslandTabScreen(
     onOpenSearch: () -> Unit,
     onUpdate: ((AuraSettings) -> AuraSettings) -> Unit,
     onNavigateWizard: () -> Unit,
+    onOpenBatteryAdvisor: () -> Unit,
     onTriggerDemoOnIsland: (PreviewDemoMode) -> Unit,
     onShowAllPreview: () -> Unit,
     onClearIsland: () -> Unit
@@ -80,6 +84,12 @@ fun IslandTabScreen(
     val c = CupertinoTheme.colors
     val overlayReady = permissions.accessibilityEnabled || permissions.overlayPermissionGranted
     val allReady = overlayReady && permissions.notificationListenerEnabled
+    val battery = BatteryAdvisor.evaluate(settings)
+    val batteryLabel = when (battery.rating) {
+        BatteryRating.EXCELLENT -> if (isTurkish) "Mükemmel" else "Excellent"
+        BatteryRating.GOOD -> if (isTurkish) "Uygun" else "Good"
+        BatteryRating.HIGH_DRAIN -> if (isTurkish) "Yüksek Tüketim" else "High Drain"
+    }
 
     CupertinoScaffold(
         title = "AuraIsland",
@@ -185,6 +195,19 @@ fun IslandTabScreen(
                 onCheckedChange = { on -> onUpdate { it.copy(enabled = on) } },
                 icon = Icons.Rounded.AutoAwesome,
                 iconColor = c.green
+            )
+            CupertinoDivider()
+            CupertinoSettingRow(
+                title = if (isTurkish) "Pil Önerileri" else "Battery Tips",
+                subtitle = if (isTurkish) "Canlı pil puanı & tek tık OLED modu" else "Live battery score & 1-tap OLED eco",
+                valueText = batteryLabel,
+                icon = Icons.Rounded.BatterySaver,
+                iconColor = when (battery.rating) {
+                    BatteryRating.EXCELLENT -> c.green
+                    BatteryRating.GOOD -> c.orange
+                    BatteryRating.HIGH_DRAIN -> c.red
+                },
+                onClick = onOpenBatteryAdvisor
             )
             CupertinoDivider()
             CupertinoSettingRow(

@@ -76,7 +76,7 @@ class SystemEventReceiver(
             }
             Intent.ACTION_SCREEN_ON -> {
                 stateEngine.setScreenOn(true)
-                if (settings.showOnLockScreen) {
+                if (settings.showOnLockScreen && settings.enableFaceId && settings.enableAllModules) {
                     stateEngine.postActivity(
                         LiveActivity.FaceIdActivity(status = FaceIdStatus.SCANNING),
                         autoDismissAfterMs = 2_000L
@@ -85,7 +85,7 @@ class SystemEventReceiver(
             }
             Intent.ACTION_USER_PRESENT -> {
                 stateEngine.setLocked(false, settings.showOnLockScreen)
-                if (settings.showOnLockScreen) {
+                if (settings.showOnLockScreen && settings.enableFaceId && settings.enableAllModules) {
                     stateEngine.postActivity(
                         LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED),
                         autoDismissAfterMs = 1_600L

@@ -227,6 +227,10 @@ class MainActivity : ComponentActivity() {
                     detectedAnchor = detected.anchorMode,
                     cutoutEdgeMarginDp = detected.edgeMarginDp,
                     cutoutWidthDp = detected.cutoutWidthDp,
+                    cutoutLeftDp = detected.cutoutLeftDp,
+                    cutoutRightDp = detected.cutoutRightDp,
+                    cutoutTopDp = detected.cutoutTopDp,
+                    cutoutBottomDp = detected.cutoutBottomDp,
                     offsetXDp = detected.offsetXDp,
                     offsetYDp = detected.offsetYDp,
                     compactWidthDp = detected.compactWidthDp,
@@ -234,7 +238,7 @@ class MainActivity : ComponentActivity() {
                     cornerRadiusDp = detected.cornerRadiusDp
                 )
             }
-            Toast.makeText(this, "Kamera algılandı: ${detected.anchorMode.name}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Kamera algılandı: ${detected.anchorMode.name} (alt: ${detected.cutoutBottomDp.toInt()} dp)", Toast.LENGTH_SHORT).show()
         } else {
             val matched = container.presetRepository.matchCurrentDevice()
             container.settingsRepository.update {
@@ -244,8 +248,12 @@ class MainActivity : ComponentActivity() {
                     detectedAnchor = matched.anchorMode,
                     cutoutEdgeMarginDp = matched.edgeMarginDp,
                     cutoutWidthDp = matched.cutoutWidthDp,
+                    cutoutLeftDp = 0f,
+                    cutoutRightDp = 0f,
+                    cutoutTopDp = 0f,
+                    cutoutBottomDp = matched.cutoutBottomDp,
                     offsetXDp = matched.offsetXDp,
-                    offsetYDp = matched.offsetYDp,
+                    offsetYDp = 0f,
                     compactWidthDp = matched.compactWidthDp,
                     compactHeightDp = matched.compactHeightDp,
                     cornerRadiusDp = matched.cornerRadiusDp

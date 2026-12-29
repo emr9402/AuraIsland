@@ -373,4 +373,103 @@ class CoreUnitTests {
         )
         assertNull(offlineResult)
     }
+
+    @Test
+    fun islandLayoutMath_belowCutoutAndDeadZoneAvoidanceForGalaxyA17() {
+        val a17Below = AuraSettings(
+            detectedAnchor = com.auraisland.core.model.AnchorMode.CENTER,
+            cutoutPlacementMode = com.auraisland.core.model.CutoutPlacementMode.BELOW_CUTOUT,
+            cutoutWidthDp = 38f,
+            cutoutTopDp = 0f,
+            cutoutBottomDp = 50f,
+            offsetYDp = 0f,
+            compactWidthDp = 96f,
+            maxCompactWidthDp = 144f
+        )
+        val belowTop = com.auraisland.core.layout.IslandLayoutMath.computeEffectiveTopOffsetDp(a17Below)
+        assertEquals(54f, belowTop, 0.01f)
+        val belowBounds = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.COMPACT, null, a17Below, 360f)
+        val belowSafe = com.auraisland.core.layout.IslandLayoutMath.computeCutoutSafeZones(
+            belowBounds.leftDp, belowBounds.rightDp, belowTop, belowTop + 36f, a17Below, 360f
+        )
+        assertFalse("BELOW_CUTOUT must not intersect 50dp U-notch", belowSafe.intersectsCutout)
+
+        // When user switches to OVER_CUTOUT, camera region becomes a strict dead zone
+        val a17Over = a17Below.copy(cutoutPlacementMode = com.auraisland.core.model.CutoutPlacementMode.OVER_CUTOUT)
+        val overTop = com.auraisland.core.layout.IslandLayoutMath.computeEffectiveTopOffsetDp(a17Over)
+        assertEquals(4f, overTop, 0.01f)
+        listOf(-20f, 0f, 20f).forEach { offsetX ->
+            val shifted = a17Over.copy(offsetXDp = offsetX)
+            val b = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.COMPACT, null, shifted, 360f)
+            val z = com.auraisland.core.layout.IslandLayoutMath.computeCutoutSafeZones(
+                b.leftDp, b.rightDp, overTop, overTop + 36f, shifted, 360f
+            )
+            assertTrue("OVER_CUTOUT must detect 50dp U-notch overlap for offsetX=$offsetX", z.intersectsCutout)
+            assertTrue("Dead zone must cover full camera + padding (>= 38dp)", z.deadZoneGapDp >= 38f)
+            assertEquals(
+                "Safe regions + dead zone must equal island width",
+                b.widthDp,
+                z.leftSafeWidthDp + z.deadZoneGapDp + z.rightSafeWidthDp,
+                0.5f
+            )
+        }
+    }
+
+    @Test
+    fun islandLayoutMath_compactWidthRespects68To150DpRange() {
+        val narrow = AuraSettings(compactWidthDp = 50f, maxCompactWidthDp = 68f)
+        assertEquals(68f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.IDLE, null, narrow, 360f), 0.01f)
+        assertEquals(68f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.COMPACT, null, narrow, 360f), 0.01f)
+
+        val wide = AuraSettings(compactWidthDp = 120f, maxCompactWidthDp = 240f)
+        assertEquals(150f, com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.COMPACT, null, wide, 360f), 0.01f)
+    }
+
+    @Test
+    fun dropletPhysics_transitionsAcrossAll3StagesAndReverseCollapse() {
+        val attached = com.auraisland.core.animation.DropletPhysics.computeFrame(0f, true, 348f, 196f, 34f, 46f)
+        assertEquals(com.auraisland.core.animation.DropletPhase.ATTACHED, attached.phase)
+        assertEquals(0f, attached.contentAlpha, 0.01f)
+
+        val detach = com.auraisland.core.animation.DropletPhysics.computeFrame(0.15f, true, 348f, 196f, 34f, 46f)
+        assertEquals(com.auraisland.core.animation.DropletPhase.DETACHING_DROPLET, detach.phase)
+        assertTrue("Neck bridge must be visible while detaching", detach.neckAlpha > 0f)
+        assertEquals(0f, detach.contentAlpha, 0.01f)
+
+        val falling = com.auraisland.core.animation.DropletPhysics.computeFrame(0.52f, true, 348f, 196f, 34f, 46f)
+        assertEquals(com.auraisland.core.animation.DropletPhase.FALLING_GROWING, falling.phase)
+        assertTrue("Droplet must fall downward while growing", falling.translationYDp > detach.translationYDp)
+        assertTrue("Droplet must grow wider while falling", falling.widthDp > detach.widthDp)
+        assertEquals(0f, falling.neckAlpha, 0.01f)
+
+        val expanded = com.auraisland.core.animation.DropletPhysics.computeFrame(1.0f, true, 348f, 196f, 34f, 46f)
+        assertEquals(com.auraisland.core.animation.DropletPhase.EXPANDED_CARD, expanded.phase)
+        assertEquals(348f, expanded.widthDp, 0.01f)
+        assertEquals(196f, expanded.heightDp, 0.01f)
+        assertEquals(1f, expanded.contentAlpha, 0.01f)
+
+        val collapsing = com.auraisland.core.animation.DropletPhysics.computeFrame(0.5f, false, 348f, 196f, 34f, 46f)
+        assertEquals(com.auraisland.core.animation.DropletPhase.COLLAPSING_DROPLET, collapsing.phase)
+    }
+
+    @Test
+    fun batteryAdvisor_evaluatesDrainAndAppliesOledEcoPreset() {
+        val heavy = AuraSettings(
+            pillTheme = PillThemeStyle.FLUID_GLASS,
+            blurEnabled = true,
+            borderGlowMode = com.auraisland.core.model.BorderGlowMode.ALWAYS,
+            idleDisplayMode = com.auraisland.core.model.IdleDisplayMode.PILL,
+            cardTheme = com.auraisland.core.model.CardThemeStyle.CRYSTAL_GLASS
+        )
+        val heavyEval = com.auraisland.core.battery.BatteryAdvisor.evaluate(heavy)
+        assertEquals(com.auraisland.core.battery.BatteryRating.HIGH_DRAIN, heavyEval.rating)
+
+        val eco = com.auraisland.core.battery.BatteryAdvisor.applyOledEcoPreset(heavy)
+        val ecoEval = com.auraisland.core.battery.BatteryAdvisor.evaluate(eco)
+        assertEquals(com.auraisland.core.battery.BatteryRating.EXCELLENT, ecoEval.rating)
+        assertTrue(ecoEval.score >= 85)
+        assertEquals(PillThemeStyle.BLACK, eco.pillTheme)
+        assertFalse(eco.blurEnabled)
+        assertEquals(com.auraisland.core.model.IdleDisplayMode.HIDDEN, eco.idleDisplayMode)
+    }
 }

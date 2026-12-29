@@ -2,6 +2,7 @@ package com.auraisland.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -16,10 +17,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.auraisland.core.cache.BitmapLruCache
 import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
-import com.auraisland.core.model.CardThemeStyle
+import com.auraisland.core.model.ExpansionLayoutStyle
 import com.auraisland.core.model.IdleDisplayMode
 import com.auraisland.core.model.IslandMode
-import com.auraisland.core.model.PillThemeStyle
 import com.auraisland.core.state.IslandStateEngine
 import com.auraisland.core.timer.StopwatchTimerController
 import com.auraisland.media.MediaSessionMonitor
@@ -27,19 +27,17 @@ import com.auraisland.notifications.NotificationActionRegistry
 import com.auraisland.overlay.ui.IslandOverlayRoot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * Hosts the hardware-accelerated Jetpack Compose Dynamic Island overlay via WindowManager.
- * Handles:
- * - Anchor-aware positioning (LEFT_EDGE for Huawei P40/P40 Pro, RIGHT_EDGE, CENTER)
- * - 3 Idle Display Modes (PILL visible, HIDDEN invisible-but-touchable, OFF completely disabled)
- * - Tap-outside-to-collapse via FLAG_WATCH_OUTSIDE_TOUCH
- * - Inline Quick Reply keyboard focus switching
+ * Strictly eliminates any rectangular shadow / dim / blur-behind box artifacts.
  */
 class IslandWindowManager(
     private val context: Context,
@@ -55,6 +53,8 @@ class IslandWindowManager(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var uiScope: CoroutineScope? = null
+    private var collapseWidthJob: Job? = null
+    private var lastMode: IslandMode = IslandMode.IDLE
 
     private var composeView: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -87,6 +87,12 @@ class IslandWindowManager(
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = 0
+            dimAmount = 0f
+            flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurBehindRadius = 0
+                flags = flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            }
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             } else {
@@ -96,11 +102,17 @@ class IslandWindowManager(
         layoutParams = params
 
         val view = ComposeView(context).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            elevation = 0f
+            outlineProvider = null
+            clipToOutline = false
+            clipChildren = false
+            clipToPadding = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
-            // Tap anywhere outside the expanded card to smoothly collapse it
+            // Tap anywhere outside the expanded card to smoothly collapse it without swallowing the tap
             setOnTouchListener { v, event ->
                 if (event.action == MotionEvent.ACTION_OUTSIDE &&
                     stateEngine.uiState.value.mode == IslandMode.EXPANDED
@@ -139,6 +151,8 @@ class IslandWindowManager(
 
     fun detach() {
         if (!isAttached) return
+        collapseWidthJob?.cancel()
+        collapseWidthJob = null
         uiScope?.cancel()
         uiScope = null
         lifecycleOwner?.onPause()
@@ -180,6 +194,14 @@ class IslandWindowManager(
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
+                // Strictly forbid any rectangular dim or blur-behind box on the overlay window
+                flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+                params.dimAmount = 0f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    params.blurBehindRadius = 0
+                    flags = flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                }
+
                 if (!wantFocusable) {
                     flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 } else {
@@ -190,14 +212,44 @@ class IslandWindowManager(
                 if (shouldHide) {
                     flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 }
+                params.flags = flags
 
                 val density = context.resources.displayMetrics.density
                 val anchor = settings.resolvedAnchor()
+                val wasExpanded = lastMode == IslandMode.EXPANDED
+                lastMode = ui.mode
+
                 if (ui.mode == IslandMode.EXPANDED) {
+                    collapseWidthJob?.cancel()
+                    collapseWidthJob = null
                     params.width = WindowManager.LayoutParams.MATCH_PARENT
                     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    params.x = 0 // Always center expanded cards cleanly
-                } else {
+                    params.x = 0
+                    safeUpdateLayout(view, params)
+                } else if (wasExpanded && settings.expansionLayoutStyle == ExpansionLayoutStyle.DROPLET && !shouldHide) {
+                    // Keep MATCH_PARENT briefly while the reverse liquid droplet retracts cleanly into the pill
+                    params.width = WindowManager.LayoutParams.MATCH_PARENT
+                    params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    params.x = 0
+                    safeUpdateLayout(view, params)
+
+                    collapseWidthJob?.cancel()
+                    collapseWidthJob = uiScope?.launch {
+                        delay(420L)
+                        if (stateEngine.uiState.value.mode != IslandMode.EXPANDED) {
+                            val liveSettings = settingsFlow.value
+                            val liveAnchor = liveSettings.resolvedAnchor()
+                            params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                            params.gravity = when (liveAnchor) {
+                                AnchorMode.LEFT_EDGE -> Gravity.TOP or Gravity.START
+                                AnchorMode.RIGHT_EDGE -> Gravity.TOP or Gravity.END
+                                else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                            }
+                            params.x = if (liveAnchor == AnchorMode.CENTER) (liveSettings.offsetXDp * density).toInt() else 0
+                            safeUpdateLayout(view, params)
+                        }
+                    }
+                } else if (collapseWidthJob?.isActive != true) {
                     params.width = WindowManager.LayoutParams.WRAP_CONTENT
                     params.gravity = when (anchor) {
                         AnchorMode.LEFT_EDGE -> Gravity.TOP or Gravity.START
@@ -205,31 +257,16 @@ class IslandWindowManager(
                         else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     }
                     params.x = if (anchor == AnchorMode.CENTER) (settings.offsetXDp * density).toInt() else 0
-                }
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val isGlassCard = settings.cardTheme in listOf(
-                        CardThemeStyle.CRYSTAL_GLASS,
-                        CardThemeStyle.DARK_TRANSLUCENT,
-                        CardThemeStyle.DEONIT_DESIGN,
-                        CardThemeStyle.CUSTOM_STUDIO
-                    ) || (settings.cardTheme == CardThemeStyle.MATCH_PILL &&
-                        (settings.pillTheme == PillThemeStyle.FLUID_GLASS || settings.pillTheme == PillThemeStyle.GLASS_EDGE))
-                    val wantBlur = ui.mode == IslandMode.EXPANDED && isGlassCard && !shouldHide
-                    params.blurBehindRadius = if (wantBlur) 38 else 0
-                    flags = if (wantBlur) {
-                        flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    } else {
-                        flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                    }
-                }
-                params.flags = flags
-
-                try {
-                    windowManager.updateViewLayout(view, params)
-                } catch (_: Throwable) {
+                    safeUpdateLayout(view, params)
                 }
             }
+        }
+    }
+
+    private fun safeUpdateLayout(view: View, params: WindowManager.LayoutParams) {
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Throwable) {
         }
     }
 }

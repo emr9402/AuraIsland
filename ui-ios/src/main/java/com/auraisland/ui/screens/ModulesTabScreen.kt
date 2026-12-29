@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
@@ -69,6 +70,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 @Composable
 fun ModulesTabScreen(
     settings: AuraSettings,
+    appVersionName: String = "2.2.0",
     isTurkish: Boolean,
     bluetoothPermissionGranted: Boolean,
     onOpenSearch: () -> Unit,
@@ -99,7 +101,7 @@ fun ModulesTabScreen(
 
     CupertinoScaffold(
         title = if (isTurkish) "Modüller" else "Modules",
-        subtitle = if (isTurkish) "Müzik, şarj, kulaklık, arama & bildirimler" else "Media, charging, headphones, calls & alerts",
+        subtitle = if (isTurkish) "Müzik, şarj, Face ID, kulaklık & bildirimler" else "Media, charging, Face ID, headphones & alerts",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
@@ -110,7 +112,7 @@ fun ModulesTabScreen(
             CupertinoSwitchRow(
                 title = if (isTurkish) "Tüm Modüller" else "All Modules",
                 checked = settings.enableAllModules,
-                onCheckedChange = { on -> onUpdate { it.copy(enableAllModules = on, enableMedia = on, enableCharging = on, enableNotifications = on, enableDock = on, enableFlashlightModule = on) } },
+                onCheckedChange = { on -> onUpdate { it.copy(enableAllModules = on, enableMedia = on, enableCharging = on, enableNotifications = on, enableDock = on, enableFlashlightModule = on, enableFaceId = on) } },
                 icon = Icons.Rounded.Widgets, iconColor = c.indigo
             )
             CupertinoDivider()
@@ -133,6 +135,14 @@ fun ModulesTabScreen(
                 checked = settings.enableFlashlightModule,
                 onCheckedChange = { on -> onUpdate { it.copy(enableFlashlightModule = on) } },
                 icon = Icons.Rounded.FlashlightOn, iconColor = c.orange
+            )
+            CupertinoDivider()
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Yüz Tanıma (Face ID) Kartı" else "Face ID Card",
+                subtitle = if (isTurkish) "Kilit açılırken animasyonlu yeşil Face ID kartını göster" else "Show animated green Face ID card on unlock",
+                checked = settings.enableFaceId,
+                onCheckedChange = { on -> onUpdate { it.copy(enableFaceId = on) } },
+                icon = Icons.Rounded.Face, iconColor = c.teal
             )
             CupertinoDivider()
             CupertinoSwitchRow(
@@ -245,24 +255,31 @@ fun ModulesTabScreen(
 
         CupertinoGroupedSection(header = if (isTurkish) "Bildirimler" else "Notifications") {
             CupertinoSwitchRow(
+                title = if (isTurkish) "Sistem Mesajlarını Göster" else "Show System Messages",
+                subtitle = if (isTurkish) "Android Sistemi, ekran görüntüsü kaydedildi, USB bağlantısı vb." else "Android System, screenshot saved, USB alerts, etc.",
+                checked = settings.showSystemNotifications,
+                onCheckedChange = { on -> onUpdate { it.copy(showSystemNotifications = on) } }
+            )
+            CupertinoDivider(startIndentDp = 16)
+            CupertinoSwitchRow(
                 title = if (isTurkish) "Mesajda Kartı Otomatik Aç" else "Auto-Expand on Message",
                 checked = settings.autoExpandOnMessage,
                 onCheckedChange = { on -> onUpdate { it.copy(autoExpandOnMessage = on) } }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSwitchRow(
                 title = if (isTurkish) "Sistem Bildirimini Gizle" else "Suppress System Heads-Up",
                 checked = settings.suppressSystemHeadsUp,
                 onCheckedChange = { on -> onUpdate { it.copy(suppressSystemHeadsUp = on) } }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSettingRow(
                 title = if (isTurkish) "Uygulamalar" else "App Filter",
                 valueText = if (settings.excludedNotificationPackages.isEmpty()) (if (isTurkish) "Tümü" else "All")
                 else "${settings.excludedNotificationPackages.size} gizli",
                 onClick = { showAppFilterDialog = true }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSettingRow(
                 title = if (isTurkish) "Çakışmayı Önle (Rehber)" else "Prevent Heads-Up Collision",
                 icon = Icons.Rounded.Info, iconColor = c.orange,
@@ -285,7 +302,7 @@ fun ModulesTabScreen(
                     onItemSelected = { lang -> onUpdate { it.copy(language = lang) } }
                 )
             }
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSettingRow(
                 title = if (isTurkish) "Pil Optimizasyonu (Samsung/Huawei/Xiaomi)" else "OEM Battery Settings",
                 icon = Icons.Rounded.BatterySaver, iconColor = c.green,
@@ -294,7 +311,7 @@ fun ModulesTabScreen(
             CupertinoDivider()
             CupertinoSettingRow(
                 title = if (isTurkish) "Güncellemeleri Kontrol Et" else "Check for Updates",
-                subtitle = "GitHub Releases · v2.0.0",
+                subtitle = "GitHub Releases · v$appVersionName",
                 icon = Icons.Rounded.SystemUpdate, iconColor = c.blue,
                 onClick = onCheckUpdates
             )

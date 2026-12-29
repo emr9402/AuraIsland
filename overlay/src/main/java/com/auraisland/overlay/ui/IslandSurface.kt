@@ -1,8 +1,5 @@
 package com.auraisland.overlay.ui
 
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -28,15 +24,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.auraisland.core.model.AuraSettings
@@ -50,8 +40,8 @@ import kotlin.math.sin
 
 /**
  * Renders all 13 AuraIsland Pill Themes and 8 independent Expanded Card Themes
- * with a protective dark readability scrim on transparent/glass cards so underlying
- * screen text never degrades card legibility.
+ * STRICTLY clipped inside RoundedCornerShape(cornerRadius) with zero outer rectangular shadow
+ * or unclipped blur bleed artifacts.
  */
 @Composable
 fun IslandSurface(
@@ -80,7 +70,7 @@ fun IslandSurface(
     if (allowMotion) {
         val speed = settings.borderAnimSpeed.coerceIn(0.4f, 2.5f)
         val durationMs = (4000f / speed).toInt().coerceIn(1400, 9000)
-        val transition = rememberInfiniteTransition(label = "aura_v2")
+        val transition = rememberInfiniteTransition(label = "aura_v22")
         val rot by transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -111,7 +101,7 @@ fun IslandSurface(
         else -> accentColor
     }
 
-    // Bottom album/module glow: active on Music expanded cards and Custom Studio cards
+    // Bottom album/module glow: strictly clipped inside rounded card shape
     val wantBottomGlow = isExpandedCard && (
         (cardTheme == CardThemeStyle.CUSTOM_STUDIO && settings.customDesign.albumGlowEnabled) ||
             (isMediaCard && cardTheme != CardThemeStyle.PURE_BLACK)
@@ -119,7 +109,7 @@ fun IslandSurface(
     val albumGlowAlpha by animateFloatAsState(
         targetValue = when {
             !wantBottomGlow -> 0f
-            isMediaPlaying -> if (cardTheme == CardThemeStyle.CUSTOM_STUDIO) 0.52f else 0.34f
+            isMediaPlaying -> if (cardTheme == CardThemeStyle.CUSTOM_STUDIO) 0.50f else 0.34f
             else -> 0.08f
         },
         animationSpec = tween(durationMillis = 600),
@@ -146,42 +136,16 @@ fun IslandSurface(
             PillThemeStyle.COMET -> listOf(
                 effectiveAccent.copy(alpha = 0.25f), Color.White, effectiveAccent
             )
-            PillThemeStyle.NEON -> listOf(effectiveAccent, Color.White.copy(alpha = 0.7f), effectiveAccent)
+            PillThemeStyle.NEON -> listOf(effectiveAccent, Color.White.copy(alpha = 0.72f), effectiveAccent)
             PillThemeStyle.MODULE_COLOR -> listOf(effectiveAccent, effectiveAccent)
             else -> listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.08f))
         }
     }
 
-    // Reuse Path / PathMeasure objects to avoid per-frame allocations in 120Hz COMET animation
+    // Reuse Path / PathMeasure objects to avoid per-frame allocations at 120Hz
     val cometOutlinePath = remember { Path() }
     val cometTailPath = remember { Path() }
     val cometMeasure = remember { PathMeasure() }
-
-    val glowModifier = if (showAuraBySetting && (pillTheme == PillThemeStyle.NEON || pillTheme.isAnimated) && pillTheme != PillThemeStyle.BLACK) {
-        val glowStrength = if (pillTheme == PillThemeStyle.NEON) 0.72f else (settings.glowIntensity * 0.55f)
-        val glowCol = when (pillTheme) {
-            PillThemeStyle.SPARK -> Color(0xFFFFA500)
-            PillThemeStyle.AURORA -> Color(0xFF00D9F5)
-            PillThemeStyle.PRISM -> Color(0xFFC7CEEA)
-            PillThemeStyle.FLUID_GLASS -> Color(0xFF64D2FF)
-            else -> effectiveAccent
-        }
-        Modifier.drawBehind {
-            val cr = cornerRadius.toPx()
-            val alpha = (glowStrength * pulseFactor).coerceIn(0f, 0.75f)
-            val blurPx = (14.dp.toPx() * (if (pillTheme == PillThemeStyle.NEON) 1.1f else settings.glowIntensity)).coerceAtLeast(4f)
-            drawIntoCanvas { canvas ->
-                val fp = Paint().asFrameworkPaint().apply {
-                    isAntiAlias = true
-                    color = glowCol.copy(alpha = alpha).toArgb()
-                    maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                }
-                canvas.nativeCanvas.drawRoundRect(-2f, -2f, size.width + 2f, size.height + 2f, cr, cr, fp)
-            }
-        }
-    } else {
-        Modifier
-    }
 
     val borderModifier = Modifier.drawWithContent {
         drawContent()
@@ -234,9 +198,9 @@ fun IslandSurface(
                     cometMeasure.getSegment(startD, len, cometTailPath, true)
                     cometMeasure.getSegment(0f, headPos, cometTailPath, true)
                 }
-                drawPath(cometTailPath, color = effectiveAccent.copy(alpha = 0.9f), style = Stroke(width = strokePx * 1.2f))
+                drawPath(cometTailPath, color = effectiveAccent.copy(alpha = 0.92f), style = Stroke(width = strokePx * 1.25f))
                 val pos = cometMeasure.getPosition(headPos)
-                drawCircle(Color.White, radius = (strokePx * 2.2f).coerceAtLeast(3.5f), center = pos)
+                drawCircle(Color.White, radius = (strokePx * 2.0f).coerceAtLeast(3.0f), center = pos)
             }
         } else {
             val angle = animPhase * 2.0 * PI
@@ -259,8 +223,29 @@ fun IslandSurface(
                 )
                 PillThemeStyle.GRAPHITE -> listOf(Color(0xFF5A5D66), Color(0xFF2B2E35))
                 PillThemeStyle.NIGHT -> listOf(Color(0xFF394B75), Color(0xFF1A2238))
-                else -> paletteColors.map { it.copy(alpha = (it.alpha * pulseFactor).coerceIn(0.25f, 1f)) }
+                else -> paletteColors.map { it.copy(alpha = (it.alpha * pulseFactor).coerceIn(0.28f, 1f)) }
             }
+
+            // Soft inner aura glow drawn strictly INSIDE the rounded contour (never leaks outside as a square box!)
+            if (pillTheme == PillThemeStyle.NEON || pillTheme.isAnimated) {
+                val auraAlpha = (settings.glowIntensity * pulseFactor * 0.34f).coerceIn(0f, 0.38f)
+                val innerStroke = (strokePx * 3.4f).coerceAtMost(8.dp.toPx())
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = finalColors.map { it.copy(alpha = auraAlpha) },
+                        start = start,
+                        end = end
+                    ),
+                    topLeft = Offset(innerStroke / 2f, innerStroke / 2f),
+                    size = Size(
+                        (size.width - innerStroke).coerceAtLeast(1f),
+                        (size.height - innerStroke).coerceAtLeast(1f)
+                    ),
+                    cornerRadius = CornerRadius((cornerRadius.toPx() - innerStroke / 2f).coerceAtLeast(0f)),
+                    style = Stroke(width = innerStroke)
+                )
+            }
+
             drawRoundRect(
                 brush = Brush.linearGradient(colors = finalColors, start = start, end = end),
                 topLeft = Offset(inset, inset),
@@ -271,10 +256,11 @@ fun IslandSurface(
         }
     }
 
+    // Root surface strictly transparent + clipped to rounded pill shape (zero outer shadow/box)
     Box(
         modifier = modifier
-            .then(glowModifier)
             .clip(shape)
+            .background(Color.Transparent)
     ) {
         val effectiveBgModifier = if (isExpandedCard && cardTheme != CardThemeStyle.MATCH_PILL) {
             cardBackgroundModifier(cardTheme, settings, accentColor, shape)
@@ -284,12 +270,12 @@ fun IslandSurface(
 
         Box(modifier = Modifier.matchParentSize().then(effectiveBgModifier))
 
-        // Protective dark readability scrim on expanded glass/translucent cards
+        // Protective dark readability scrim on glass/translucent cards
         if (isExpandedCard) {
             val scrimAlpha = when {
-                cardTheme == CardThemeStyle.CRYSTAL_GLASS -> 0.56f
-                cardTheme == CardThemeStyle.DARK_TRANSLUCENT -> 0.42f
-                cardTheme == CardThemeStyle.DEONIT_DESIGN -> 0.34f
+                cardTheme == CardThemeStyle.CRYSTAL_GLASS -> if (settings.blurEnabled) 0.54f else 0.78f
+                cardTheme == CardThemeStyle.DARK_TRANSLUCENT -> if (settings.blurEnabled) 0.44f else 0.72f
+                cardTheme == CardThemeStyle.DEONIT_DESIGN -> 0.36f
                 cardTheme == CardThemeStyle.CUSTOM_STUDIO -> ((1f - settings.customDesign.opacity) * 0.55f).coerceIn(0.18f, 0.52f)
                 cardTheme == CardThemeStyle.MATCH_PILL &&
                     (pillTheme == PillThemeStyle.FLUID_GLASS || pillTheme == PillThemeStyle.GLASS_EDGE) -> 0.46f
@@ -303,7 +289,7 @@ fun IslandSurface(
                             brush = Brush.verticalGradient(
                                 listOf(
                                     Color(0xFF07090F).copy(alpha = scrimAlpha),
-                                    Color(0xFF04050A).copy(alpha = (scrimAlpha + 0.14f).coerceAtMost(0.86f))
+                                    Color(0xFF04050A).copy(alpha = (scrimAlpha + 0.14f).coerceAtMost(0.90f))
                                 )
                             ),
                             shape = shape
@@ -312,7 +298,7 @@ fun IslandSurface(
             }
         }
 
-        // Rising album/module bottom glow
+        // Rising album/module bottom glow (clipped inside rounded shape)
         if (albumGlowAlpha > 0.01f) {
             Box(
                 modifier = Modifier
@@ -369,21 +355,19 @@ private fun pillBackgroundModifier(
         Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.36f), Color(0xFF0A0A0C))),
         shape
     )
-    PillThemeStyle.FLUID_GLASS, PillThemeStyle.GLASS_EDGE -> Modifier
-        .graphicsLayer {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                renderEffect = RenderEffect.createBlurEffect(24f, 24f, Shader.TileMode.CLAMP).asComposeRenderEffect()
-            }
-        }
-        .background(
+    PillThemeStyle.FLUID_GLASS, PillThemeStyle.GLASS_EDGE -> {
+        val alphaTop = if (settings.blurEnabled) (settings.glassOpacity * 0.90f).coerceIn(0.68f, 0.94f) else 0.92f
+        val alphaBot = if (settings.blurEnabled) (settings.glassOpacity * 0.96f).coerceIn(0.76f, 0.97f) else 0.96f
+        Modifier.background(
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF222630).copy(alpha = (settings.glassOpacity * 0.90f).coerceIn(0.62f, 0.94f)),
-                    Color(0xFF0A0C11).copy(alpha = (settings.glassOpacity * 0.96f).coerceIn(0.72f, 0.97f))
+                    Color(0xFF222630).copy(alpha = alphaTop),
+                    Color(0xFF0A0C11).copy(alpha = alphaBot)
                 )
             ),
             shape
         )
+    }
     else -> Modifier.background(
         Brush.verticalGradient(listOf(Color(0xFF101014), Color(0xFF000000))),
         shape
@@ -406,27 +390,22 @@ private fun cardBackgroundModifier(
         shape
     )
     CardThemeStyle.DARK_TRANSLUCENT -> Modifier.background(
-        Color(0xFF12151C).copy(alpha = settings.glassOpacity.coerceIn(0.62f, 0.94f)),
+        Color(0xFF12151C).copy(alpha = if (settings.blurEnabled) settings.glassOpacity.coerceIn(0.68f, 0.94f) else 0.92f),
         shape
     )
     CardThemeStyle.CRYSTAL_GLASS -> Modifier
-        .graphicsLayer {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                renderEffect = RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP).asComposeRenderEffect()
-            }
-        }
         .background(
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF263042).copy(alpha = 0.58f),
-                    Color(0xFF0E131E).copy(alpha = (settings.glassOpacity * 0.85f).coerceIn(0.58f, 0.88f))
+                    Color(0xFF263042).copy(alpha = if (settings.blurEnabled) 0.72f else 0.90f),
+                    Color(0xFF0E131E).copy(alpha = if (settings.blurEnabled) (settings.glassOpacity * 0.92f).coerceIn(0.68f, 0.92f) else 0.95f)
                 )
             ),
             shape
         )
         .border(0.9.dp, Color.White.copy(alpha = 0.40f), shape)
     CardThemeStyle.DEONIT_DESIGN -> {
-        val op = settings.deonitOpacity.coerceIn(0.52f, 1.0f)
+        val op = settings.deonitOpacity.coerceIn(0.56f, 1.0f)
         Modifier
             .background(
                 Brush.verticalGradient(
@@ -443,7 +422,7 @@ private fun cardBackgroundModifier(
     CardThemeStyle.CUSTOM_STUDIO -> {
         val cfg = settings.customDesign
         val base = Color(cfg.baseColorArgb)
-        val op = cfg.opacity.coerceIn(0.45f, 1.0f)
+        val op = cfg.opacity.coerceIn(0.52f, 1.0f)
         Modifier.background(
             Brush.verticalGradient(listOf(base.copy(alpha = op), Color.Black.copy(alpha = (op + 0.12f).coerceAtMost(0.98f)))),
             shape

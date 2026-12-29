@@ -112,9 +112,9 @@ fun CupertinoScaffold(
                 Text(
                     text = title,
                     color = c.label,
-                    fontSize = 31.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp,
+                    letterSpacing = (-0.5).sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (onBack == null) {
@@ -126,7 +126,7 @@ fun CupertinoScaffold(
                 Text(
                     text = subtitle,
                     color = c.secondaryLabel,
-                    fontSize = 14.sp
+                    fontSize = 13.sp
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -148,16 +148,16 @@ fun CupertinoGroupedSection(
             Text(
                 text = header.uppercase(),
                 color = c.secondaryLabel,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.4.sp,
-                modifier = Modifier.padding(start = 14.dp, bottom = 6.dp)
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.3.sp,
+                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp)
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(c.card),
             content = content
         )
@@ -165,9 +165,9 @@ fun CupertinoGroupedSection(
             Text(
                 text = footer,
                 color = c.secondaryLabel,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp)
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
             )
         }
     }
@@ -179,7 +179,7 @@ fun CupertinoDivider(startIndentDp: Int = 56) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndentDp.dp),
         thickness = 0.5.dp,
-        color = CupertinoTheme.colors.separator.copy(alpha = 0.6f)
+        color = CupertinoTheme.colors.separator.copy(alpha = 0.65f)
     )
 }
 
@@ -221,7 +221,7 @@ fun CupertinoSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .let { if (onClick != null) it.clickable { onClick() } else it }
-            .padding(horizontal = 14.dp, vertical = if (subtitle != null) 10.dp else 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (subtitle != null) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -232,7 +232,8 @@ fun CupertinoSettingRow(
             Text(
                 text = title,
                 color = c.label,
-                fontSize = 16.sp,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -240,7 +241,7 @@ fun CupertinoSettingRow(
                 Text(
                     text = subtitle,
                     color = c.secondaryLabel,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

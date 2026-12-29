@@ -7,13 +7,14 @@
     "cutoutType": "WATERDROP",
     "anchorMode": "CENTER",
     "edgeMarginDp": 12,
-    "cutoutWidthDp": 36,
+    "cutoutWidthDp": 38,
+    "cutoutBottomDp": 50,
     "offsetXDp": 0,
-    "offsetYDp": 6,
-    "compactWidthDp": 128,
-    "compactHeightDp": 36,
-    "cornerRadiusDp": 22,
-    "notes": "Infinity-U center waterdrop notch"
+    "offsetYDp": 0,
+    "compactWidthDp": 96,
+    "compactHeightDp": 34,
+    "cornerRadiusDp": 20,
+    "notes": "Infinity-U 50dp center waterdrop notch (BELOW_CUTOUT default)"
   },
   {
     "id": "samsung_a36_5g",

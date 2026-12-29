@@ -26,9 +26,10 @@ data class DevicePreset(
     val cutoutWidthDp: Float = 36f,
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 9f,
-    val compactWidthDp: Float = 126f,
+    val compactWidthDp: Float = 96f,
     val compactHeightDp: Float = 36f,
     val cornerRadiusDp: Float = 24f,
+    val cutoutBottomDp: Float = 34f,
     val notes: String = ""
 )
 
@@ -40,5 +41,9 @@ data class CutoutGeometry(
     val offsetYDp: Float,
     val compactWidthDp: Float,
     val compactHeightDp: Float,
-    val cornerRadiusDp: Float
+    val cornerRadiusDp: Float,
+    val cutoutLeftDp: Float = 0f,
+    val cutoutRightDp: Float = 0f,
+    val cutoutTopDp: Float = 0f,
+    val cutoutBottomDp: Float = 34f
 )

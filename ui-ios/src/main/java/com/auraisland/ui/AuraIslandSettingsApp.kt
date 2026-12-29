@@ -54,6 +54,7 @@ import com.auraisland.core.update.UpdateInfo
 import com.auraisland.overlay.ui.PreviewDemoMode
 import com.auraisland.presets.DevicePresetRepository
 import com.auraisland.ui.screens.AppearanceTabScreen
+import com.auraisland.ui.screens.BatteryRecommendationsScreen
 import com.auraisland.ui.screens.BehaviorTabScreen
 import com.auraisland.ui.screens.CustomDesignStudioScreen
 import com.auraisland.ui.screens.GesturesQuickDockScreen
@@ -71,6 +72,7 @@ private object Routes {
     const val TABS = "tabs"
     const val STUDIO = "studio"
     const val DOCK_EDITOR = "dock_editor"
+    const val BATTERY_ADVISOR = "battery_advisor"
 }
 
 private data class SearchEntry(val title: String, val keywords: String, val targetTab: Int)
@@ -80,7 +82,7 @@ fun AuraIslandSettingsApp(
     settingsRepository: SettingsRepository,
     presetRepository: DevicePresetRepository,
     permissions: PermissionStatus,
-    appVersionName: String = "2.1.2",
+    appVersionName: String = "2.2.0",
     bluetoothPermissionGranted: Boolean = false,
     updateInfo: UpdateInfo? = null,
     updateDownloadProgress: Float? = null,
@@ -151,6 +153,7 @@ fun AuraIslandSettingsApp(
                             onOpenSearch = { showSearch = true },
                             onUpdate = updateSettings,
                             onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
+                            onOpenBatteryAdvisor = { navController.navigate(Routes.BATTERY_ADVISOR) },
                             onTriggerDemoOnIsland = onTriggerDemoOnIsland,
                             onShowAllPreview = onShowAllPreview,
                             onClearIsland = onClearIsland
@@ -179,6 +182,7 @@ fun AuraIslandSettingsApp(
                         )
                         else -> ModulesTabScreen(
                             settings = settings,
+                            appVersionName = appVersionName,
                             isTurkish = isTurkish,
                             bluetoothPermissionGranted = bluetoothPermissionGranted,
                             onOpenSearch = { showSearch = true },
@@ -220,6 +224,14 @@ fun AuraIslandSettingsApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+            composable(Routes.BATTERY_ADVISOR) {
+                BatteryRecommendationsScreen(
+                    settings = settings,
+                    isTurkish = isTurkish,
+                    onUpdate = updateSettings,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         if (showSearch) {
@@ -233,6 +245,10 @@ fun AuraIslandSettingsApp(
                 onOpenStudio = {
                     showSearch = false
                     navController.navigate(Routes.STUDIO)
+                },
+                onOpenBatteryAdvisor = {
+                    showSearch = false
+                    navController.navigate(Routes.BATTERY_ADVISOR)
                 }
             )
         }
@@ -291,26 +307,29 @@ private fun SettingsSearchDialog(
     isTurkish: Boolean,
     onDismiss: () -> Unit,
     onSelectTab: (Int) -> Unit,
-    onOpenStudio: () -> Unit
+    onOpenStudio: () -> Unit,
+    onOpenBatteryAdvisor: () -> Unit
 ) {
     val c = CupertinoTheme.colors
     var query by remember { mutableStateOf("") }
     val entries = remember(isTurkish) {
         listOf(
+            SearchEntry(if (isTurkish) "Pil Önerileri (OLED Eco Modu)" else "Battery Tips (OLED Eco)", "pil battery oled eco öneri tasarruf", -2),
             SearchEntry(if (isTurkish) "Boşta Görünüm (Hap / Gizli / Kapalı)" else "Idle Display Mode", "idle boşta hap gizli kapalı", 0),
             SearchEntry(if (isTurkish) "Önizle Izgarası (15 Modül)" else "Preview Grid (15 Modules)", "önizle müzik dock fener şarj yüz tanıma skor", 0),
+            SearchEntry(if (isTurkish) "Çentiğin Altında / Çentik Üzerinde" else "Below Notch / Over Notch", "çentik notch alt üst a17 5g kamera kaçınma", 1),
+            SearchEntry(if (isTurkish) "Kompakt Genişlik (68–150 dp)" else "Compact Pill Width", "genişlik kompakt dar boyut ikon wifi", 1),
             SearchEntry(if (isTurkish) "P40 Sol Kenar / Hizalama Modu" else "P40 Left Edge Anchor Mode", "p40 sol sağ merkez hizalama kamera", 1),
             SearchEntry(if (isTurkish) "Cihaz Profilleri (A17 5G, A36 5G, P40)" else "Device Presets", "samsung a17 a36 huawei p40 s25 s26 pixel xiaomi", 1),
-            SearchEntry(if (isTurkish) "Geniş Kart & Boyut (0,5 dp)" else "Wide Card & Size", "geniş kart boyut yükseklik köşe", 1),
+            SearchEntry(if (isTurkish) "Sıvı Damla (Droplet) Açılma Animasyonu" else "Liquid Droplet Animation", "damla droplet düzen sıvı animasyon", 2),
             SearchEntry(if (isTurkish) "Animatif Temalar (Fluid Glass, Aurora...)" else "Animated Themes", "fluid glass aurora nabız kuyruklu yıldız prizma kıvılcım", 2),
             SearchEntry(if (isTurkish) "Kart İçi Tema (Deonit Design, Kristal)" else "Card Themes", "deonit kristal obsidyen siyah", 2),
             SearchEntry(if (isTurkish) "Kendi Tasarımını Yap (Stüdyo)" else "Custom Design Studio", "özel stüdyo ışıma albüm opaklık", -1),
             SearchEntry(if (isTurkish) "Animasyon Hızı & Esneklik" else "Animation Speed & Flexibility", "sakin normal hızlı esnek titreşim", 3),
             SearchEntry(if (isTurkish) "Now Bar / Bildirim Paneli Gizleme" else "Now Bar / Shade Hiding", "now bar hyperisland bildirim paneli kilit ekranı", 3),
-            SearchEntry(if (isTurkish) "Ada İçinde Hızlı Yanıt (RemoteInput)" else "Inline Quick Reply", "hızlı yanıt mesaj whatsapp deneysel", 3),
-            SearchEntry(if (isTurkish) "Kulaklık Pili & Markalar" else "Headphones Battery", "anker soundcore ugreen freebuds galaxy buds airpods sony jbl", 4),
-            SearchEntry(if (isTurkish) "Şarj Watt / Voltaj / Sıcaklık" else "Charging Details", "şarj watt voltaj sıcaklık gizle", 4),
-            SearchEntry(if (isTurkish) "Aramayı Yanıtlama & Çakışma Rehberi" else "Call Answer & Collision Guide", "arama whatsapp çakışma uygulama filtre güncelleme", 4)
+            SearchEntry(if (isTurkish) "Yüz Tanıma (Face ID) Modülü" else "Face ID Card Toggle", "yüz tanıma face id kilit", 4),
+            SearchEntry(if (isTurkish) "Sistem Mesajlarını Göster" else "Show System Messages", "sistem mesaj ekran görüntüsü android systemui", 4),
+            SearchEntry(if (isTurkish) "Kulaklık Pili & Şarj Detayları" else "Headphones & Charging", "anker soundcore ugreen freebuds galaxy buds şarj watt", 4)
         )
     }
     val filtered = entries.filter {
@@ -326,7 +345,7 @@ private fun SettingsSearchDialog(
                     value = query,
                     onValueChange = { query = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    placeholder = { Text(if (isTurkish) "Tema, P40, şarj, kulaklık..." else "Theme, P40, charging...") },
+                    placeholder = { Text(if (isTurkish) "Damla, pil, çentik, P40..." else "Droplet, battery, notch...") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -338,12 +357,16 @@ private fun SettingsSearchDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
-                                if (entry.targetTab == -1) onOpenStudio() else onSelectTab(entry.targetTab)
+                                when (entry.targetTab) {
+                                    -1 -> onOpenStudio()
+                                    -2 -> onOpenBatteryAdvisor()
+                                    else -> onSelectTab(entry.targetTab)
+                                }
                             }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(entry.title, color = c.label, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(entry.title, color = c.label, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     }
                 }
             }

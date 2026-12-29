@@ -216,10 +216,15 @@ fun IslandPreviewWidget(
             .padding(vertical = 16.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val previewHeight = when {
+            demoState.mode == IslandMode.EXPANDED && settings.expansionLayoutStyle == com.auraisland.core.model.ExpansionLayoutStyle.DROPLET -> 268.dp
+            demoState.mode == IslandMode.EXPANDED -> 220.dp
+            else -> 56.dp
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (demoState.mode == IslandMode.EXPANDED) 220.dp else 56.dp)
+                .height(previewHeight)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -236,7 +241,7 @@ fun IslandPreviewWidget(
                 onCollapse = { expanded = false },
                 onDismiss = { expanded = false },
                 modifier = Modifier.padding(
-                    top = (settings.offsetYDp * 0.25f).coerceIn(0f, 8f).dp,
+                    top = (settings.offsetYDp * 0.15f).coerceIn(0f, 6f).dp,
                     start = if (alignment == Alignment.TopStart) settings.cutoutEdgeMarginDp.coerceIn(4f, 20f).dp else 0.dp,
                     end = if (alignment == Alignment.TopEnd) settings.cutoutEdgeMarginDp.coerceIn(4f, 20f).dp else 0.dp
                 )

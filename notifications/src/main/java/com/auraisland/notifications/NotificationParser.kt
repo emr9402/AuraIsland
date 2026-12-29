@@ -20,6 +20,16 @@ import com.auraisland.core.model.LiveActivity
  */
 object NotificationFilter {
 
+    private val SYSTEM_PACKAGES = setOf(
+        "android",
+        "com.android.systemui",
+        "com.samsung.android.app.smartcapture",
+        "com.sec.android.app.screenshot",
+        "com.android.providers.downloads"
+    )
+
+    fun isSystemPackage(packageName: String): Boolean = SYSTEM_PACKAGES.contains(packageName)
+
     fun shouldIgnore(
         packageName: String,
         selfPackageName: String,
@@ -28,10 +38,11 @@ object NotificationFilter {
         isCallCategory: Boolean,
         isMediaCategory: Boolean,
         hasTitleOrText: Boolean,
-        excludedPackages: Set<String> = emptySet()
+        excludedPackages: Set<String> = emptySet(),
+        showSystemNotifications: Boolean = false
     ): Boolean {
         if (packageName == selfPackageName) return true
-        if (packageName == "android" || packageName == "com.android.systemui") return true
+        if (!showSystemNotifications && isSystemPackage(packageName)) return true
         if (excludedPackages.contains(packageName)) return true
         if (isGroupSummary) return true
         if (isMediaCategory) return true // Handled richly by MediaSessionMonitor
@@ -63,7 +74,8 @@ class NotificationParser(
     fun parse(
         sbn: StatusBarNotification,
         loadAvatars: Boolean = true,
-        excludedPackages: Set<String> = emptySet()
+        excludedPackages: Set<String> = emptySet(),
+        showSystemNotifications: Boolean = false
     ): LiveActivity? {
         val notification = sbn.notification ?: return null
         val extras = notification.extras ?: return null
@@ -87,7 +99,8 @@ class NotificationParser(
                 isCallCategory = isCall,
                 isMediaCategory = isMedia,
                 hasTitleOrText = title.isNotEmpty() || text.isNotEmpty() || bigText.isNotEmpty(),
-                excludedPackages = excludedPackages
+                excludedPackages = excludedPackages,
+                showSystemNotifications = showSystemNotifications
             )
         ) {
             return null

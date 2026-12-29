@@ -35,7 +35,8 @@ class AuraNotificationListenerService : NotificationListenerService() {
         val parsed = container.notificationParser.parse(
             sbn = sbn,
             loadAvatars = settings.showAvatars,
-            excludedPackages = settings.excludedNotificationPackages
+            excludedPackages = settings.excludedNotificationPackages,
+            showSystemNotifications = settings.showSystemNotifications
         ) ?: return
 
         when (parsed) {

@@ -33,13 +33,16 @@ import androidx.compose.ui.unit.sp
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.BorderGlowMode
 import com.auraisland.core.model.CardThemeStyle
+import com.auraisland.core.model.ExpansionLayoutStyle
 import com.auraisland.core.model.PillThemeStyle
 import com.auraisland.overlay.ui.IslandPreviewWidget
 import com.auraisland.ui.components.CupertinoDivider
 import com.auraisland.ui.components.CupertinoGroupedSection
 import com.auraisland.ui.components.CupertinoScaffold
+import com.auraisland.ui.components.CupertinoSegmentedControl
 import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoSliderRow
+import com.auraisland.ui.components.CupertinoSwitchRow
 import com.auraisland.ui.theme.CupertinoTheme
 
 @Composable
@@ -54,7 +57,7 @@ fun AppearanceTabScreen(
 
     CupertinoScaffold(
         title = if (isTurkish) "Görünüm" else "Appearance",
-        subtitle = if (isTurkish) "Animatif hap temaları, kart stilleri & stüdyo" else "Animated pill themes, card styles & studio",
+        subtitle = if (isTurkish) "Damla düzeni, animatif hap temaları & stüdyo" else "Droplet layout, animated themes & studio",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
@@ -66,6 +69,37 @@ fun AppearanceTabScreen(
             isTurkish = isTurkish,
             modifier = Modifier.padding(bottom = 16.dp)
         )
+
+        // Düzen > Damla (Liquid Droplet) & Cam Blur toggle
+        CupertinoGroupedSection(
+            header = if (isTurkish) "Düzen & Açılma Animasyonu" else "Layout & Expansion",
+            footer = if (isTurkish) {
+                "Damla: Hapın alt merkezinden yuvarlak sıvı damla ayrılıp aşağı süzülerek geniş karta dönüşür; kapanırken ters yönde hapın içine çekilir."
+            } else {
+                "Droplet: A liquid drop detaches from the bottom-center of the pill, falls and morphs into the expanded card."
+            }
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                CupertinoSegmentedControl(
+                    items = ExpansionLayoutStyle.entries,
+                    selectedItem = settings.expansionLayoutStyle,
+                    labelProvider = {
+                        when (it) {
+                            ExpansionLayoutStyle.DROPLET -> if (isTurkish) "Damla" else "Droplet"
+                            ExpansionLayoutStyle.STANDARD -> if (isTurkish) "Standart" else "Standard"
+                        }
+                    },
+                    onItemSelected = { style -> onUpdate { it.copy(expansionLayoutStyle = style) } }
+                )
+            }
+            CupertinoDivider(startIndentDp = 16)
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Cam Blur / Şeffaflık Efekti" else "Glass Translucency Effect",
+                subtitle = if (isTurkish) "Kapalıyken daha koyu OLED tonu ve düşük pil tüketimi" else "Higher contrast OLED look & lower battery draw when off",
+                checked = settings.blurEnabled,
+                onCheckedChange = { on -> onUpdate { it.copy(blurEnabled = on) } }
+            )
+        }
 
         // Kendi Tasarımını Yap entry
         CupertinoGroupedSection(header = if (isTurkish) "Canlı Tasarım Stüdyosu" else "Live Design Studio") {

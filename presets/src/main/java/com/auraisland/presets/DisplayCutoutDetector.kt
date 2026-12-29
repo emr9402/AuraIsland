@@ -52,9 +52,12 @@ object DisplayCutoutDetector {
 
         val centerXPx = (topRect.left + topRect.right) / 2f
         val anchorMode = classifyAnchor(centerXPx, screenWidthPx)
+        val cutoutLeftDp = (topRect.left / density).coerceAtLeast(0f)
+        val cutoutRightDp = (topRect.right / density).coerceAtLeast(cutoutLeftDp + 1f)
+        val cutoutTopDp = (topRect.top / density).coerceAtLeast(0f)
+        val cutoutBottomDp = max(topRect.bottom / density, cutout.safeInsetTop / density).coerceIn(22f, 72f)
         val cutoutWidthDp = (topRect.width() / density).coerceIn(22f, 130f)
-        val cutoutHeightDp = (topRect.height() / density).coerceIn(18f, 44f)
-        val offsetYDp = (topRect.top / density).coerceIn(2f, 28f)
+        val cutoutHeightDp = (topRect.height() / density).coerceIn(18f, 56f)
 
         val edgeMarginDp = when (anchorMode) {
             AnchorMode.LEFT_EDGE -> ((topRect.left / density) - 4f).coerceIn(4f, 40f)
@@ -68,21 +71,25 @@ object DisplayCutoutDetector {
         }
 
         val compactWidthDp = when (anchorMode) {
-            AnchorMode.LEFT_EDGE, AnchorMode.RIGHT_EDGE -> max(116f, cutoutWidthDp + 64f).coerceAtMost(220f)
-            else -> max(124f, cutoutWidthDp + 86f).coerceAtMost(210f)
+            AnchorMode.LEFT_EDGE, AnchorMode.RIGHT_EDGE -> max(96f, cutoutWidthDp + 44f).coerceAtMost(150f)
+            else -> 96f
         }
-        val compactHeightDp = max(34f, cutoutHeightDp + 10f).coerceIn(32f, 44f)
-        val cornerRadiusDp = (compactHeightDp * 0.65f).coerceIn(18f, 28f)
+        val compactHeightDp = max(32f, cutoutHeightDp.coerceAtMost(40f)).coerceIn(30f, 42f)
+        val cornerRadiusDp = (compactHeightDp * 0.65f).coerceIn(16f, 26f)
 
         return CutoutGeometry(
             anchorMode = anchorMode,
             edgeMarginDp = edgeMarginDp,
             cutoutWidthDp = cutoutWidthDp,
             offsetXDp = offsetXDp,
-            offsetYDp = offsetYDp,
+            offsetYDp = 0f,
             compactWidthDp = compactWidthDp,
             compactHeightDp = compactHeightDp,
-            cornerRadiusDp = cornerRadiusDp
+            cornerRadiusDp = cornerRadiusDp,
+            cutoutLeftDp = cutoutLeftDp,
+            cutoutRightDp = cutoutRightDp,
+            cutoutTopDp = cutoutTopDp,
+            cutoutBottomDp = cutoutBottomDp
         )
     }
 

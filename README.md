@@ -1,9 +1,9 @@
-# AuraIsland v2.1.2 🏝️
+# AuraIsland v2.2.0 🏝️
 
-> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için ultra akıcı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), 5 sekmeli iOS tasarımlı açık kaynaklı Dinamik Ada uygulaması.
+> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için ultra akıcı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), **çentik altı / kamera kaçınmalı**, Inter fontlu 5 sekmeli iOS tasarımlı açık kaynaklı Dinamik Ada uygulaması.
 
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028--35)-34C759?logo=android)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Release-v2.1.2-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v2.1.2)
+[![Version](https://img.shields.io/badge/Release-v2.2.0-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v2.2.0)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4)](https://developer.android.com/jetpack/compose)
 [![Zero GMS](https://img.shields.io/badge/GMS%20%2F%20Firebase-Zero-success)](#-gizlilik--privacy)
@@ -11,13 +11,14 @@
 
 ---
 
-## 🆕 v2.1.2 Yenilikleri (What's New)
+## 🆕 v2.2.0 Yenilikleri (What's New)
 
-- **Kalıcı Sabit Release İmzası & Sorunsuz Uygulama İçi Güncelleme:**
-  - Yerel ve GitHub Releases APK'ları artık aynı kalıcı `aura-release.jks` (`v1+v2+v3`, `RSA 2048`) anahtarıyla imzalanır.
-  - Monotonik semantik `versionCode` koruması (`major * 10000 + minor * 100 + patch`, örn. `v2.1.2` → `20102`) eklendi; her sürümde bir önceki sürümden kesinlikle yüksek olduğu Gradle derleme anında doğrulanır.
-  - *Not:* Daha önceki geçici CI imzalı `v2.0.0` / `v2.1.0` GitHub Release sürümünden geçerken tek seferlik kaldırıp `v2.1.2` kurmanız gerekir; bundan sonraki tüm güncellemeler doğrudan üstüne kurulur.
-- **v2.1.0 Yenilenen 6 Genişletilmiş Kart & Jestler:** Müzik (`SquigglySeekbar` + `1:45 / -2:25` + ses çıkış seçici), Kulaklık (3D kutu + 3'lü/1'li dairesel pil halkaları), WhatsApp/Telefon Arama (baş harf/PP + uygulama rozeti), Sıvı Dalgalı Şarj (`W / V / °C / mA` + tahmini dolum süresi), WhatsApp Hızlı Cevapla (`⏩ Cevapla`), kare Face ID kartı, aşağı çek/yukarı it & dışa dokunma jestleri.
+- **Sıfır Kare Gölge Hatası:** Overlay penceresi ve kök yüzey tamamen `Color.Transparent`, `FLAG_DIM_BEHIND` / `FLAG_BLUR_BEHIND` kapalı, tüm parlama efektleri yalnızca yuvarlatılmış hap sınırının içinde çiziliyor.
+- **Çentiğin Altında (Varsayılan) + Akıllı Kamera Kaçınma Motoru:** `DisplayCutout.boundingRects` ile Samsung A17 5G (`50 dp` U-çentik) dahil tüm cihazlarda yazılar asla kameranın arkasında kalmıyor (`BELOW_CUTOUT` varsayılan + `OVER_CUTOUT` modunda otomatik ölü bölge kaçınma).
+- **Kompakt Hap Genişliği (`68–150 dp`):** Durum çubuğundaki Wi-Fi, saat ve bildirim ikonlarını kapatmayan dar varsayılan ve bağımsız min/maks genişlik sürgüleri.
+- **3 Aşamalı Sıvı Damla (`Liquid Droplet`) Animasyonu:** `Görünüm > Düzen > Damla` — hapın alt merkezinden süzülen yuvarlak damla aşağı inerken büyüyüp geniş karta dönüşür; kapanırken ters yönde hapın içine çekilir.
+- **Yeni Anahtarlar & Canlı Pil Önerileri:** `Face ID Kartı` aç/kapa, `Sistem Mesajlarını Göster` (varsayılan kapalı), `Ada > Pil Önerileri` canlı puan + tek tık **"Pil Dostu OLED Moduna Geç"**.
+- **Tam iPhone Ayarlar (Inter Fontu):** Açık kaynaklı `Inter` (`Regular / Medium / SemiBold / Bold`) font ailesi ve birebir iOS Settings tipografi ölçüleri (`34.sp` başlık, `17.sp` satır, `13.sp` alt/grup, `16.dp` kart, `#34C759` Cupertino anahtar).
 
 ## ✨ Öne Çıkan Özellikler (v2.0+)
 

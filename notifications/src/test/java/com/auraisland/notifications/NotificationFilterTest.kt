@@ -72,4 +72,44 @@ class NotificationFilterTest {
         assertTrue(NotificationFilter.isDeclineActionLabel("Reddet"))
         assertTrue(NotificationFilter.isDeclineActionLabel("Decline"))
     }
+
+    @Test
+    fun shouldIgnore_respectsShowSystemNotificationsToggle() {
+        assertTrue(
+            NotificationFilter.shouldIgnore(
+                packageName = "android",
+                selfPackageName = "com.auraisland.app",
+                isGroupSummary = false,
+                isOngoing = false,
+                isCallCategory = false,
+                isMediaCategory = false,
+                hasTitleOrText = true,
+                showSystemNotifications = false
+            )
+        )
+        assertTrue(
+            NotificationFilter.shouldIgnore(
+                packageName = "com.android.systemui",
+                selfPackageName = "com.auraisland.app",
+                isGroupSummary = false,
+                isOngoing = false,
+                isCallCategory = false,
+                isMediaCategory = false,
+                hasTitleOrText = true,
+                showSystemNotifications = false
+            )
+        )
+        assertFalse(
+            NotificationFilter.shouldIgnore(
+                packageName = "com.android.systemui",
+                selfPackageName = "com.auraisland.app",
+                isGroupSummary = false,
+                isOngoing = false,
+                isCallCategory = false,
+                isMediaCategory = false,
+                hasTitleOrText = true,
+                showSystemNotifications = true
+            )
+        )
+    }
 }

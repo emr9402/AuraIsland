@@ -147,6 +147,18 @@ enum class QuickToolType {
 }
 
 @Serializable
+enum class CutoutPlacementMode {
+    BELOW_CUTOUT, // Çentiğin Altında (Önerilen / Varsayılan)
+    OVER_CUTOUT   // Çentik Üzerinde
+}
+
+@Serializable
+enum class ExpansionLayoutStyle {
+    DROPLET,  // Sıvı Damla (Liquid Droplet)
+    STANDARD  // Standart doğrudan büyüme
+}
+
+@Serializable
 enum class AppLanguage {
     TURKISH,
     ENGLISH,
@@ -175,6 +187,7 @@ data class AuraSettings(
     val customDesign: CustomDesignConfig = CustomDesignConfig(),
     val tintColorArgb: Long = 0xFF0A84FF,
     val glassOpacity: Float = 0.72f,
+    val blurEnabled: Boolean = true,
     val borderGlowMode: BorderGlowMode = BorderGlowMode.ACTIVE_ONLY,
     val borderColorMode: BorderColorMode = BorderColorMode.DYNAMIC_APP,
     val customBorderColorArgb: Long = 0xFF0A84FF,
@@ -183,6 +196,7 @@ data class AuraSettings(
     val borderAnimSpeed: Float = 1.0f,
 
     // Spring animation physics & behavior
+    val expansionLayoutStyle: ExpansionLayoutStyle = ExpansionLayoutStyle.DROPLET,
     val animationSpeed: AnimationSpeed = AnimationSpeed.SLOW_FLUID,
     val springFlexibility: SpringFlexibility = SpringFlexibility.NORMAL,
     val bounciness: Float = 0.35f,
@@ -195,13 +209,19 @@ data class AuraSettings(
     // Position, Anchor & Geometry
     val selectedPresetId: String? = null,
     val autoCutoutDetected: Boolean = false,
+    val cutoutPlacementMode: CutoutPlacementMode = CutoutPlacementMode.BELOW_CUTOUT,
     val anchorMode: AnchorMode = AnchorMode.AUTO,
     val detectedAnchor: AnchorMode = AnchorMode.CENTER,
     val cutoutEdgeMarginDp: Float = 12f,
     val cutoutWidthDp: Float = 38f,
+    val cutoutLeftDp: Float = 0f,
+    val cutoutRightDp: Float = 0f,
+    val cutoutTopDp: Float = 0f,
+    val cutoutBottomDp: Float = 36f,
     val offsetXDp: Float = 0f,
-    val offsetYDp: Float = 8f,
-    val compactWidthDp: Float = 126f,
+    val offsetYDp: Float = 0f,
+    val compactWidthDp: Float = 96f,
+    val maxCompactWidthDp: Float = 144f,
     val compactHeightDp: Float = 36f,
     val cornerRadiusDp: Float = 24f,
     val wideExpandedCard: Boolean = true,
@@ -210,6 +230,7 @@ data class AuraSettings(
     val enableAllModules: Boolean = true,
     val enableDock: Boolean = true,
     val enableFlashlightModule: Boolean = true,
+    val enableFaceId: Boolean = true,
     val enableCharging: Boolean = true,
     val chargingAutoHideSeconds: Int = 0,
     val showChargingDetails: Boolean = true,
@@ -218,6 +239,7 @@ data class AuraSettings(
     val keepMediaWhenPaused: Boolean = true,
     val squigglySeekbar: Boolean = true,
     val enableNotifications: Boolean = true,
+    val showSystemNotifications: Boolean = false,
     val showAvatars: Boolean = true,
     val autoExpandOnMessage: Boolean = false,
     val suppressSystemHeadsUp: Boolean = false,

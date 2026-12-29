@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
+import com.auraisland.core.model.CutoutPlacementMode
 import com.auraisland.overlay.ui.IslandPreviewWidget
 import com.auraisland.presets.DevicePresetRepository
 import com.auraisland.presets.model.DevicePreset
@@ -48,6 +49,8 @@ import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoStepperSliderRow
 import com.auraisland.ui.components.CupertinoSwitchRow
 import com.auraisland.ui.theme.CupertinoTheme
+import kotlin.math.max
+import kotlin.math.min
 
 @Composable
 fun PositionTabScreen(
@@ -69,15 +72,21 @@ fun PositionTabScreen(
 
     val applyPreset: (DevicePreset) -> Unit = { preset ->
         onUpdate {
+            val minW = preset.compactWidthDp.coerceIn(68f, 150f)
             it.copy(
                 selectedPresetId = preset.id,
                 anchorMode = preset.anchorMode,
                 detectedAnchor = preset.anchorMode,
                 cutoutEdgeMarginDp = preset.edgeMarginDp,
                 cutoutWidthDp = preset.cutoutWidthDp,
+                cutoutLeftDp = 0f,
+                cutoutRightDp = 0f,
+                cutoutTopDp = 0f,
+                cutoutBottomDp = preset.cutoutBottomDp,
                 offsetXDp = preset.offsetXDp,
-                offsetYDp = preset.offsetYDp,
-                compactWidthDp = preset.compactWidthDp,
+                offsetYDp = 0f,
+                compactWidthDp = minW,
+                maxCompactWidthDp = max(it.maxCompactWidthDp.coerceIn(68f, 150f), minW),
                 compactHeightDp = preset.compactHeightDp,
                 cornerRadiusDp = preset.cornerRadiusDp
             )
@@ -86,7 +95,7 @@ fun PositionTabScreen(
 
     CupertinoScaffold(
         title = if (isTurkish) "Konum" else "Position",
-        subtitle = if (isTurkish) "Kamera çapası, boyut ve 0,5 dp ince ayar" else "Camera anchor, dimensions & 0.5dp fine tuning",
+        subtitle = if (isTurkish) "Çentik yerleşimi, kamera çapası ve kompakt genişlik" else "Notch placement, anchor & compact width",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
@@ -99,6 +108,29 @@ fun PositionTabScreen(
             showDemoChips = false,
             modifier = Modifier.padding(bottom = 16.dp)
         )
+
+        CupertinoGroupedSection(
+            header = if (isTurkish) "Konum Modu (Çentik Yerleşimi)" else "Placement Mode",
+            footer = if (isTurkish) {
+                "Çentiğin Altında (Önerilen): Ada ve kartlar DisplayCutout alt sınırının (${settings.cutoutBottomDp.toInt()} + 4 dp) hemen altında açılır; yazılar asla çentiğin arkasına gizlenmez."
+            } else {
+                "Below Cutout (Recommended): Places the island directly under the camera cutout so text is never obscured."
+            }
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                CupertinoSegmentedControl(
+                    items = CutoutPlacementMode.entries,
+                    selectedItem = settings.cutoutPlacementMode,
+                    labelProvider = {
+                        when (it) {
+                            CutoutPlacementMode.BELOW_CUTOUT -> if (isTurkish) "Çentiğin Altında" else "Below Notch"
+                            CutoutPlacementMode.OVER_CUTOUT -> if (isTurkish) "Çentik Üzerinde" else "Over Notch"
+                        }
+                    },
+                    onItemSelected = { mode -> onUpdate { it.copy(cutoutPlacementMode = mode) } }
+                )
+            }
+        }
 
         CupertinoGroupedSection(
             header = if (isTurkish) "Hizalama Modu (Kenar Kamera Düzeltmesi)" else "Anchor Mode",
@@ -123,10 +155,10 @@ fun PositionTabScreen(
                     onItemSelected = { mode -> onUpdate { it.copy(anchorMode = mode) } }
                 )
             }
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSettingRow(
                 title = if (isTurkish) "DisplayCutout ile Otomatik Algıla" else "Auto-Detect via DisplayCutout",
-                subtitle = if (isTurkish) "Kamera deliği koordinatını ve kenar çapasını ölçer" else "Measures physical cutout bounds & anchor",
+                subtitle = if (isTurkish) "Kamera koordinatı ve alt sınır: ${settings.cutoutBottomDp.toInt()} dp" else "Measures cutout bounds (${settings.cutoutBottomDp.toInt()} dp)",
                 icon = Icons.Rounded.AutoFixHigh,
                 iconColor = c.blue,
                 showChevron = false,
@@ -143,36 +175,56 @@ fun PositionTabScreen(
                 valueLabel = "%.1f dp".format(settings.offsetXDp),
                 onValueChange = { v -> onUpdate { it.copy(offsetXDp = v) } }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoStepperSliderRow(
-                title = if (isTurkish) "Dikey (Y)" else "Vertical (Y)",
+                title = if (isTurkish) "Dikey (Y ince ayar)" else "Vertical (Y offset)",
                 value = settings.offsetYDp,
-                valueRange = 0f..48f,
+                valueRange = -16f..48f,
                 step = 0.5f,
                 valueLabel = "%.1f dp".format(settings.offsetYDp),
                 onValueChange = { v -> onUpdate { it.copy(offsetYDp = v) } }
             )
         }
 
-        CupertinoGroupedSection(header = if (isTurkish) "Boyut" else "Size") {
+        CupertinoGroupedSection(
+            header = if (isTurkish) "Kompakt Hap Boyutu" else "Compact Pill Size",
+            footer = if (isTurkish) {
+                "Durum çubuğundaki Wi-Fi, saat ve bildirim ikonlarını kapatmamak için genişliği 68–150 dp aralığında daraltabilirsiniz."
+            } else {
+                "Keep width within 68–150 dp so status bar Wi-Fi, clock and notification icons stay visible."
+            }
+        ) {
             CupertinoStepperSliderRow(
                 title = if (isTurkish) "Hap yüksekliği" else "Pill height",
                 value = settings.compactHeightDp,
-                valueRange = 28f..54f,
+                valueRange = 28f..50f,
                 step = 0.5f,
                 valueLabel = "%.1f dp".format(settings.compactHeightDp),
                 onValueChange = { v -> onUpdate { it.copy(compactHeightDp = v) } }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoStepperSliderRow(
                 title = if (isTurkish) "En az genişlik" else "Minimum width",
-                value = settings.compactWidthDp,
-                valueRange = 88f..240f,
+                value = settings.compactWidthDp.coerceIn(68f, 150f),
+                valueRange = 68f..150f,
                 step = 0.5f,
-                valueLabel = "%.1f dp".format(settings.compactWidthDp),
-                onValueChange = { v -> onUpdate { it.copy(compactWidthDp = v) } }
+                valueLabel = "%.1f dp".format(settings.compactWidthDp.coerceIn(68f, 150f)),
+                onValueChange = { v ->
+                    onUpdate { it.copy(compactWidthDp = v, maxCompactWidthDp = max(it.maxCompactWidthDp, v)) }
+                }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
+            CupertinoStepperSliderRow(
+                title = if (isTurkish) "Maksimum hap genişliği" else "Max pill width",
+                value = settings.maxCompactWidthDp.coerceIn(68f, 150f),
+                valueRange = 68f..150f,
+                step = 0.5f,
+                valueLabel = "%.1f dp".format(settings.maxCompactWidthDp.coerceIn(68f, 150f)),
+                onValueChange = { v ->
+                    onUpdate { it.copy(maxCompactWidthDp = v, compactWidthDp = min(it.compactWidthDp, v)) }
+                }
+            )
+            CupertinoDivider(startIndentDp = 16)
             CupertinoStepperSliderRow(
                 title = if (isTurkish) "Köşe yuvarlaklığı" else "Corner radius",
                 value = settings.cornerRadiusDp,
@@ -181,7 +233,7 @@ fun PositionTabScreen(
                 valueLabel = "%.1f dp".format(settings.cornerRadiusDp),
                 onValueChange = { v -> onUpdate { it.copy(cornerRadiusDp = v) } }
             )
-            CupertinoDivider(startIndentDp = 14)
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSwitchRow(
                 title = if (isTurkish) "Geniş kart" else "Wide expanded card",
                 subtitle = if (isTurkish) "Açık kartlar ekranın iki yanına kadar genişlesin" else "Expand cards close to screen edges",
