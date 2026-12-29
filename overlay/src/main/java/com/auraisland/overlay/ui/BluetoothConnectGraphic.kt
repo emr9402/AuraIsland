@@ -160,9 +160,92 @@ fun HeadphoneCaseGraphic(
         floatY = 0f
     }
 
+    if (category == BluetoothDeviceCategory.OVER_EAR_HEADPHONES) {
+        Canvas(
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer { translationY = floatY }
+        ) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+
+            // Ambient radial halo
+            drawCircle(
+                brush = Brush.radialGradient(listOf(accentColor.copy(alpha = 0.30f), Color.Transparent)),
+                radius = w * 0.56f,
+                center = Offset(cx, h * 0.54f)
+            )
+
+            // Outer headband arc
+            val bandStroke = (w * 0.085f).coerceAtLeast(3.5f)
+            drawArc(
+                brush = Brush.horizontalGradient(listOf(Color(0xFF4B5162), Color(0xFFDDE3EE), Color(0xFF4B5162))),
+                startAngle = 190f,
+                sweepAngle = 160f,
+                useCenter = false,
+                topLeft = Offset(w * 0.16f, h * 0.14f),
+                size = Size(w * 0.68f, h * 0.66f),
+                style = Stroke(width = bandStroke, cap = StrokeCap.Round)
+            )
+
+            // Padded inner crown strip
+            drawArc(
+                color = Color(0xFF1F2430),
+                startAngle = 225f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(w * 0.24f, h * 0.20f),
+                size = Size(w * 0.52f, h * 0.42f),
+                style = Stroke(width = bandStroke * 0.48f, cap = StrokeCap.Round)
+            )
+
+            // Left earcup outer shell + cushion
+            val cupBrush = Brush.verticalGradient(listOf(Color(0xFF5A6173), Color(0xFF1E212A)))
+            drawRoundRect(
+                brush = cupBrush,
+                topLeft = Offset(w * 0.09f, h * 0.44f),
+                size = Size(w * 0.21f, h * 0.38f),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+            )
+            drawRoundRect(
+                color = Color(0xFF12151C),
+                topLeft = Offset(w * 0.26f, h * 0.48f),
+                size = Size(w * 0.08f, h * 0.30f),
+                cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+            )
+            // Left accent ring
+            drawCircle(
+                color = accentColor.copy(alpha = 0.85f),
+                radius = w * 0.032f,
+                center = Offset(w * 0.19f, h * 0.63f)
+            )
+
+            // Right earcup outer shell + cushion
+            drawRoundRect(
+                brush = cupBrush,
+                topLeft = Offset(w * 0.70f, h * 0.44f),
+                size = Size(w * 0.21f, h * 0.38f),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+            )
+            drawRoundRect(
+                color = Color(0xFF12151C),
+                topLeft = Offset(w * 0.66f, h * 0.48f),
+                size = Size(w * 0.08f, h * 0.30f),
+                cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+            )
+            // Right accent ring
+            drawCircle(
+                color = accentColor.copy(alpha = 0.85f),
+                radius = w * 0.032f,
+                center = Offset(w * 0.81f, h * 0.63f)
+            )
+        }
+        return
+    }
+
     if (category != BluetoothDeviceCategory.TWS_EARBUDS) {
         val icon = when (category) {
-            BluetoothDeviceCategory.OVER_EAR_HEADPHONES -> Icons.Rounded.Headphones
             BluetoothDeviceCategory.CAR_AUDIO -> Icons.Rounded.DirectionsCar
             BluetoothDeviceCategory.SPEAKER -> Icons.Rounded.Speaker
             else -> Icons.Rounded.Headphones

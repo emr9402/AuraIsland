@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -39,7 +41,6 @@ import com.auraisland.overlay.ui.IslandPreviewWidget
 import com.auraisland.ui.components.CupertinoDivider
 import com.auraisland.ui.components.CupertinoGroupedSection
 import com.auraisland.ui.components.CupertinoScaffold
-import com.auraisland.ui.components.CupertinoSegmentedControl
 import com.auraisland.ui.components.CupertinoSettingRow
 import com.auraisland.ui.components.CupertinoSliderRow
 import com.auraisland.ui.components.CupertinoSwitchRow
@@ -51,13 +52,14 @@ fun AppearanceTabScreen(
     isTurkish: Boolean,
     onOpenSearch: () -> Unit,
     onOpenStudio: () -> Unit,
+    onPreviewLayout: () -> Unit = {},
     onUpdate: ((AuraSettings) -> AuraSettings) -> Unit
 ) {
     val c = CupertinoTheme.colors
 
     CupertinoScaffold(
         title = if (isTurkish) "Görünüm" else "Appearance",
-        subtitle = if (isTurkish) "Damla düzeni, animatif hap temaları & stüdyo" else "Droplet layout, animated themes & studio",
+        subtitle = if (isTurkish) "4 açılma düzeni, animatif hap temaları & stüdyo" else "4 expansion layouts, animated themes & studio",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
@@ -70,28 +72,64 @@ fun AppearanceTabScreen(
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
-        // Düzen > Damla (Liquid Droplet) & Cam Blur toggle
+        // Düzen (4 modes: Damla, Uydu, Split, Klasik) + Otomatik Önizleme
         CupertinoGroupedSection(
             header = if (isTurkish) "Düzen & Açılma Animasyonu" else "Layout & Expansion",
             footer = if (isTurkish) {
-                "Damla: Hapın alt merkezinden yuvarlak sıvı damla ayrılıp aşağı süzülerek geniş karta dönüşür; kapanırken ters yönde hapın içine çekilir."
+                "Damla: Parlak kenarlı yuvarlak sıvı damla süzülür · Uydu: Yan baloncukla ayrık kart · Split: Yan yaylarla ayrık kart · Klasik: Tek hap büyür."
             } else {
-                "Droplet: A liquid drop detaches from the bottom-center of the pill, falls and morphs into the expanded card."
+                "Droplet: Bright-rimmed liquid orb detaches · Satellite: Side orb + detached card · Split: Side-spring detached card · Classic: Single pill morph."
             }
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                CupertinoSegmentedControl(
-                    items = ExpansionLayoutStyle.entries,
-                    selectedItem = settings.expansionLayoutStyle,
-                    labelProvider = {
-                        when (it) {
-                            ExpansionLayoutStyle.DROPLET -> if (isTurkish) "Damla" else "Droplet"
-                            ExpansionLayoutStyle.STANDARD -> if (isTurkish) "Standart" else "Standard"
+            val layouts = listOf(
+                Triple(ExpansionLayoutStyle.DROPLET, if (isTurkish) "Damla" else "Droplet", if (isTurkish) "Sıvı damla" else "Liquid orb"),
+                Triple(ExpansionLayoutStyle.SATELLITE, if (isTurkish) "Uydu" else "Satellite", if (isTurkish) "Yan baloncuk" else "Side bubble"),
+                Triple(ExpansionLayoutStyle.SPLIT, "Split", if (isTurkish) "Ayrık yay" else "Side spring"),
+                Triple(ExpansionLayoutStyle.CLASSIC, if (isTurkish) "Klasik" else "Classic", if (isTurkish) "Tek hap" else "Single pill")
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                layouts.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (style, title, desc) ->
+                            val selected = settings.expansionLayoutStyle == style
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) c.blue.copy(alpha = 0.14f) else c.secondaryCard.copy(alpha = 0.5f))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) c.blue else c.separator.copy(alpha = 0.35f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        onUpdate { it.copy(expansionLayoutStyle = style) }
+                                        if (settings.autoPreviewOnLayoutChange) {
+                                            onPreviewLayout()
+                                        }
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                LayoutStyleMiniIcon(style = style, active = selected, accentColor = if (selected) c.blue else c.label.copy(alpha = 0.72f))
+                                Spacer(modifier = Modifier.height(7.dp))
+                                Text(title, color = c.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(desc, color = c.secondaryLabel, fontSize = 11.sp, maxLines = 1)
+                            }
                         }
-                    },
-                    onItemSelected = { style -> onUpdate { it.copy(expansionLayoutStyle = style) } }
-                )
+                    }
+                }
             }
+            CupertinoDivider(startIndentDp = 16)
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Otomatik Önizleme" else "Auto Preview on Select",
+                subtitle = if (isTurkish) "Düzen seçildiğinde adayı canlı açıp yeni animasyonu göster" else "Automatically open the island to preview selected layout",
+                checked = settings.autoPreviewOnLayoutChange,
+                onCheckedChange = { on -> onUpdate { it.copy(autoPreviewOnLayoutChange = on) } }
+            )
             CupertinoDivider(startIndentDp = 16)
             CupertinoSwitchRow(
                 title = if (isTurkish) "Cam Blur / Şeffaflık Efekti" else "Glass Translucency Effect",
@@ -274,6 +312,82 @@ private fun ThemeChipGrid(
                     }
                 }
                 if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutStyleMiniIcon(
+    style: ExpansionLayoutStyle,
+    active: Boolean,
+    accentColor: Color
+) {
+    val pillColor = if (active) Color(0xFF0A0C12) else Color(0xFF2C2C2E)
+    Box(
+        modifier = Modifier
+            .size(width = 72.dp, height = 34.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        when (style) {
+            ExpansionLayoutStyle.DROPLET -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(modifier = Modifier.size(width = 36.dp, height = 10.dp).clip(CircleShape).background(pillColor))
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(pillColor)
+                            .border(1.4.dp, accentColor, CircleShape)
+                    )
+                }
+            }
+            ExpansionLayoutStyle.SATELLITE -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(width = 32.dp, height = 10.dp).clip(CircleShape).background(pillColor))
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 16.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(pillColor)
+                            .border(1.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                    )
+                }
+            }
+            ExpansionLayoutStyle.SPLIT -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(width = 16.dp, height = 9.dp).clip(CircleShape).background(pillColor))
+                        Box(modifier = Modifier.size(width = 16.dp, height = 9.dp).clip(CircleShape).background(pillColor))
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(width = 50.dp, height = 16.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(pillColor)
+                            .border(1.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                    )
+                }
+            }
+            ExpansionLayoutStyle.CLASSIC -> {
+                Box(
+                    modifier = Modifier
+                        .size(width = 54.dp, height = 28.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pillColor)
+                        .border(1.2.dp, accentColor.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                )
             }
         }
     }

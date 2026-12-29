@@ -171,6 +171,27 @@ class IslandStateEngine(
         val sorted = sortedActivities()
         if (sorted.size < 2) return
         preferredPrimaryId = sorted[1].id
+        if (isExpanded) scheduleAutoCollapse()
+        recomputeState()
+    }
+
+    @Synchronized
+    fun cycleActivity(delta: Int) {
+        val stable = stableOrderedActivities()
+        if (stable.size < 2) return
+        val currentId = _uiState.value.primaryActivity?.id ?: preferredPrimaryId ?: stable.first().id
+        val idx = stable.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
+        val nextIdx = ((idx + delta) % stable.size + stable.size) % stable.size
+        preferredPrimaryId = stable[nextIdx].id
+        if (isExpanded) scheduleAutoCollapse()
+        recomputeState()
+    }
+
+    @Synchronized
+    fun selectActivity(id: String) {
+        if (!activities.containsKey(id)) return
+        preferredPrimaryId = id
+        if (isExpanded) scheduleAutoCollapse()
         recomputeState()
     }
 
@@ -254,16 +275,55 @@ class IslandStateEngine(
 
     @Synchronized
     fun setTorchOn(on: Boolean) {
-        _uiState.value = _uiState.value.copy(isTorchOn = on)
+        setTorchState(on = on, level = if (on) 3 else 0, supportsVariableStrength = true)
+    }
+
+    @Synchronized
+    fun setTorchState(on: Boolean, level: Int = if (on) 3 else 0, supportsVariableStrength: Boolean = true) {
+        val clamped = if (on) level.coerceIn(1, 5) else 0
+        _uiState.value = _uiState.value.copy(isTorchOn = on, torchLevel = clamped)
         if (flashlightModuleEnabledProvider()) {
             if (on) {
-                activities["flashlight"] = LiveActivity.FlashlightActivity(isOn = true)
+                activities["flashlight"] = LiveActivity.FlashlightActivity(
+                    isOn = true,
+                    level = clamped,
+                    supportsVariableStrength = supportsVariableStrength
+                )
             } else {
                 activities.remove("flashlight")
                 if (preferredPrimaryId == "flashlight") preferredPrimaryId = null
             }
             recomputeState()
         }
+    }
+
+    @Synchronized
+    fun toggleRecordingPause(elapsedNowMs: Long) {
+        val rec = activities["recording"] as? LiveActivity.RecordingActivity ?: return
+        val updated = if (!rec.isPaused) {
+            rec.copy(
+                accumulatedMs = rec.accumulatedMs + (elapsedNowMs - rec.startedAtElapsedMs).coerceAtLeast(0L),
+                isPaused = true
+            )
+        } else {
+            rec.copy(
+                startedAtElapsedMs = elapsedNowMs,
+                isPaused = false
+            )
+        }
+        activities["recording"] = updated
+        if (isExpanded) scheduleAutoCollapse()
+        recomputeState()
+    }
+
+    @Synchronized
+    fun stopRecording() {
+        dismissActivity("recording")
+    }
+
+    @Synchronized
+    fun exitNavigation() {
+        dismissActivity("navigation")
     }
 
     @Synchronized
@@ -301,17 +361,27 @@ class IslandStateEngine(
         transientJobs.remove(id)?.cancel()
     }
 
+    private fun stableOrderedActivities(): List<LiveActivity> {
+        return activities.values.sortedWith(
+            compareByDescending<LiveActivity> { it.priority }
+                .thenByDescending { it.timestampMs }
+                .thenBy { it.id }
+        )
+    }
+
     private fun sortedActivities(): List<LiveActivity> {
         return activities.values.sortedWith(
             compareByDescending<LiveActivity> {
                 if (it.id == preferredPrimaryId) Int.MAX_VALUE else it.priority
             }.thenByDescending { it.timestampMs }
+                .thenBy { it.id }
         )
     }
 
     private fun recomputeState() {
         val current = _uiState.value
         val sorted = sortedActivities()
+        val stable = stableOrderedActivities()
         val primary = sorted.getOrNull(0)
         val secondary = sorted.getOrNull(1)
 
@@ -334,7 +404,8 @@ class IslandStateEngine(
         _uiState.value = current.copy(
             mode = computedMode,
             primaryActivity = primary,
-            secondaryActivity = secondary
+            secondaryActivity = secondary,
+            activeActivities = stable
         )
     }
 }

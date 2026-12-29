@@ -73,7 +73,8 @@ object IslandLayoutMath {
                 (maxCompact - 12f).coerceIn(minCompact, (safeScreen - 68f).coerceAtLeast(minCompact))
             }
             IslandMode.EXPANDED -> when (primary) {
-                is LiveActivity.FaceIdActivity -> 150f // Compact rounded square Face ID card
+                is LiveActivity.FaceIdActivity -> 156f // Compact rounded square Face ID card
+                is LiveActivity.FlashlightActivity -> 192f // Rounded square volumetric light-cone card
                 else -> {
                     val maxAllowed = (safeScreen - EXPANDED_SAFE_MARGIN_DP * 2f).coerceAtLeast(300f)
                     if (settings.wideExpandedCard) {
@@ -124,6 +125,35 @@ object IslandLayoutMath {
     }
 
     /**
+     * Computes exact DisplayCutout bounding rect in dp for rendering the live green alignment guide ring.
+     */
+    fun computeCutoutRectDp(
+        settings: AuraSettings,
+        screenWidthDp: Float
+    ): CutoutRectDp {
+        val safeScreen = screenWidthDp.coerceAtLeast(320f)
+        val anchor = settings.resolvedAnchor()
+        val (cLeft, cRight) = if (settings.cutoutRightDp > settings.cutoutLeftDp) {
+            settings.cutoutLeftDp to settings.cutoutRightDp
+        } else {
+            val cw = settings.cutoutWidthDp.coerceIn(20f, 130f)
+            when (anchor) {
+                AnchorMode.LEFT_EDGE -> settings.cutoutEdgeMarginDp to (settings.cutoutEdgeMarginDp + cw)
+                AnchorMode.RIGHT_EDGE -> (safeScreen - settings.cutoutEdgeMarginDp - cw) to (safeScreen - settings.cutoutEdgeMarginDp)
+                else -> (safeScreen / 2f - cw / 2f) to (safeScreen / 2f + cw / 2f)
+            }
+        }
+        val cTop = settings.cutoutTopDp.coerceAtLeast(0f)
+        val cBottom = max(cTop + 12f, settings.cutoutBottomDp.coerceAtLeast(24f))
+        return CutoutRectDp(
+            leftDp = cLeft.coerceIn(0f, safeScreen - 12f),
+            topDp = cTop,
+            rightDp = cRight.coerceIn(12f, safeScreen),
+            bottomDp = cBottom
+        )
+    }
+
+    /**
      * Computes exact horizontal safe regions and camera dead-zone gap whenever the island
      * overlaps the device's physical DisplayCutout bounding rectangle.
      */
@@ -135,30 +165,18 @@ object IslandLayoutMath {
         settings: AuraSettings,
         screenWidthDp: Float
     ): CutoutSafeZones {
-        val safeScreen = screenWidthDp.coerceAtLeast(320f)
-        val anchor = settings.resolvedAnchor()
-
-        val (cLeft, cRight) = if (settings.cutoutRightDp > settings.cutoutLeftDp) {
-            settings.cutoutLeftDp to settings.cutoutRightDp
-        } else {
-            val cw = settings.cutoutWidthDp.coerceIn(22f, 130f)
-            when (anchor) {
-                AnchorMode.LEFT_EDGE -> settings.cutoutEdgeMarginDp to (settings.cutoutEdgeMarginDp + cw)
-                AnchorMode.RIGHT_EDGE -> (safeScreen - settings.cutoutEdgeMarginDp - cw) to (safeScreen - settings.cutoutEdgeMarginDp)
-                else -> (safeScreen / 2f - cw / 2f) to (safeScreen / 2f + cw / 2f)
-            }
+        if (settings.selectedPresetId == "no_cutout") {
+            return CutoutSafeZones(false, 0f, 0f, 0f)
         }
+        val rect = computeCutoutRectDp(settings, screenWidthDp)
 
-        val cTop = settings.cutoutTopDp.coerceAtLeast(0f)
-        val cBottom = settings.cutoutBottomDp.coerceAtLeast(24f)
-
-        val overlapsVertically = islandTopDp < (cBottom + 2f) && islandBottomDp > cTop
+        val overlapsVertically = islandTopDp < (rect.bottomDp + 2f) && islandBottomDp > rect.topDp
         if (!overlapsVertically) {
             return CutoutSafeZones(false, 0f, 0f, 0f)
         }
 
-        val overlapLeft = max(islandLeftDp, cLeft - CUTOUT_PADDING_DP)
-        val overlapRight = min(islandRightDp, cRight + CUTOUT_PADDING_DP)
+        val overlapLeft = max(islandLeftDp, rect.leftDp - CUTOUT_PADDING_DP)
+        val overlapRight = min(islandRightDp, rect.rightDp + CUTOUT_PADDING_DP)
         if (overlapRight <= overlapLeft) {
             return CutoutSafeZones(false, 0f, 0f, 0f)
         }
@@ -170,4 +188,14 @@ object IslandLayoutMath {
             rightSafeWidthDp = (islandRightDp - overlapRight).coerceAtLeast(0f)
         )
     }
+}
+
+data class CutoutRectDp(
+    val leftDp: Float,
+    val topDp: Float,
+    val rightDp: Float,
+    val bottomDp: Float
+) {
+    val widthDp: Float get() = (rightDp - leftDp).coerceAtLeast(12f)
+    val heightDp: Float get() = (bottomDp - topDp).coerceAtLeast(12f)
 }

@@ -156,6 +156,27 @@ fun PositionTabScreen(
                 )
             }
             CupertinoDivider(startIndentDp = 16)
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Hizalama rehberi" else "Alignment Guide",
+                subtitle = if (isTurkish) "Gerçek ekranda kamera deliğinin etrafına ince yeşil halka çizer" else "Draws a thin green ring around camera cutout on screen",
+                checked = settings.showAlignmentGuide,
+                onCheckedChange = { on -> onUpdate { it.copy(showAlignmentGuide = on) } }
+            )
+            CupertinoDivider(startIndentDp = 16)
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Kamera deliğine hizala" else "Snap to Camera Hole",
+                subtitle = if (isTurkish) "Açıkken adayı otomatik olarak DisplayCutout merkezine kilitler" else "Locks island alignment automatically to detected cutout",
+                checked = settings.alignToCameraHole,
+                onCheckedChange = { on ->
+                    if (on) {
+                        onUpdate { it.copy(alignToCameraHole = true, anchorMode = AnchorMode.AUTO, offsetXDp = 0f) }
+                        onAutoDetectCutout()
+                    } else {
+                        onUpdate { it.copy(alignToCameraHole = false) }
+                    }
+                }
+            )
+            CupertinoDivider(startIndentDp = 16)
             CupertinoSettingRow(
                 title = if (isTurkish) "DisplayCutout ile Otomatik Algıla" else "Auto-Detect via DisplayCutout",
                 subtitle = if (isTurkish) "Kamera koordinatı ve alt sınır: ${settings.cutoutBottomDp.toInt()} dp" else "Measures cutout bounds (${settings.cutoutBottomDp.toInt()} dp)",
@@ -173,7 +194,7 @@ fun PositionTabScreen(
                 valueRange = -160f..160f,
                 step = 0.5f,
                 valueLabel = "%.1f dp".format(settings.offsetXDp),
-                onValueChange = { v -> onUpdate { it.copy(offsetXDp = v) } }
+                onValueChange = { v -> onUpdate { it.copy(offsetXDp = v, alignToCameraHole = v == 0f) } }
             )
             CupertinoDivider(startIndentDp = 16)
             CupertinoStepperSliderRow(
@@ -251,7 +272,7 @@ fun PositionTabScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(if (isTurkish) "Model ara (P40, A17 5G, A36 5G, S25...)" else "Search model (P40, A17 5G, A36 5G, S25...)") },
+                    placeholder = { Text(if (isTurkish) "Model ara (P40, A17 5G, A36 5G, Deliksiz...)" else "Search model (P40, A17 5G, S25, No Cutout...)") },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),

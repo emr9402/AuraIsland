@@ -11,7 +11,8 @@ enum class CutoutType {
     LEFT_PILL,
     TRIPLE_HOLE,
     NOTCH,
-    WATERDROP
+    WATERDROP,
+    NONE
 }
 
 @Serializable

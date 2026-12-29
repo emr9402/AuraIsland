@@ -68,7 +68,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 fun IslandTabScreen(
     settings: AuraSettings,
     permissions: PermissionStatus,
-    appVersionName: String = "2.2.0",
+    appVersionName: String = "3.0.0",
     isTurkish: Boolean,
     updateInfo: UpdateInfo?,
     updateDownloadProgress: Float?,

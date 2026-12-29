@@ -154,8 +154,16 @@ enum class CutoutPlacementMode {
 
 @Serializable
 enum class ExpansionLayoutStyle {
-    DROPLET,  // Sıvı Damla (Liquid Droplet)
-    STANDARD  // Standart doğrudan büyüme
+    DROPLET,   // Damla (default)
+    SATELLITE, // Uydu
+    SPLIT,     // Split
+    CLASSIC    // Klasik
+}
+
+@Serializable
+enum class FaceIdDisplayStyle {
+    PILL,       // Hap: lock left + green scan ring right (never covers lock clock)
+    LARGE_CARD  // Büyük kart: 3D green wireframe globe -> smiling Face ID
 }
 
 @Serializable
@@ -197,6 +205,7 @@ data class AuraSettings(
 
     // Spring animation physics & behavior
     val expansionLayoutStyle: ExpansionLayoutStyle = ExpansionLayoutStyle.DROPLET,
+    val autoPreviewOnLayoutChange: Boolean = true,
     val animationSpeed: AnimationSpeed = AnimationSpeed.SLOW_FLUID,
     val springFlexibility: SpringFlexibility = SpringFlexibility.NORMAL,
     val bounciness: Float = 0.35f,
@@ -210,6 +219,8 @@ data class AuraSettings(
     val selectedPresetId: String? = null,
     val autoCutoutDetected: Boolean = false,
     val cutoutPlacementMode: CutoutPlacementMode = CutoutPlacementMode.BELOW_CUTOUT,
+    val showAlignmentGuide: Boolean = false,
+    val alignToCameraHole: Boolean = true,
     val anchorMode: AnchorMode = AnchorMode.AUTO,
     val detectedAnchor: AnchorMode = AnchorMode.CENTER,
     val cutoutEdgeMarginDp: Float = 12f,
@@ -226,11 +237,12 @@ data class AuraSettings(
     val cornerRadiusDp: Float = 24f,
     val wideExpandedCard: Boolean = true,
 
-    // Live activity toggles
+    // Live activity toggles (11 individual modules)
     val enableAllModules: Boolean = true,
     val enableDock: Boolean = true,
     val enableFlashlightModule: Boolean = true,
     val enableFaceId: Boolean = true,
+    val faceIdDisplayStyle: FaceIdDisplayStyle = FaceIdDisplayStyle.LARGE_CARD,
     val enableCharging: Boolean = true,
     val chargingAutoHideSeconds: Int = 0,
     val showChargingDetails: Boolean = true,
@@ -248,6 +260,8 @@ data class AuraSettings(
     val enableRinger: Boolean = true,
     val enableCalls: Boolean = true,
     val enableStopwatchTimer: Boolean = true,
+    val enableRecording: Boolean = true,
+    val enableNavigation: Boolean = true,
 
     // Gestures
     val gestures: Map<GestureType, GestureAction> = defaultGestures(),
@@ -261,7 +275,23 @@ data class AuraSettings(
 ) {
     fun resolvedAnchor(): AnchorMode = if (anchorMode == AnchorMode.AUTO) detectedAnchor else anchorMode
 
+    fun activeModulesCount(): Int = listOf(
+        enableMedia,
+        enableCharging,
+        enableFlashlightModule,
+        enableFaceId,
+        enableNotifications,
+        enableDock,
+        enableBluetooth,
+        enableCalls,
+        enableStopwatchTimer,
+        enableRecording,
+        enableNavigation
+    ).count { it }
+
     companion object {
+        const val TOTAL_MODULES_COUNT = 11
+
         fun defaultGestures(): Map<GestureType, GestureAction> = mapOf(
             GestureType.SINGLE_TAP to GestureAction.EXPAND_ISLAND,
             GestureType.DOUBLE_TAP to GestureAction.MEDIA_PLAY_PAUSE,

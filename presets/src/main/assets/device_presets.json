@@ -863,5 +863,22 @@
     "compactHeightDp": 36,
     "cornerRadiusDp": 22,
     "notes": "Universal waterdrop notch fallback"
+  },
+  {
+    "id": "no_cutout",
+    "brand": "Genel",
+    "modelName": "Deliksiz Ekran (Tam Ekran)",
+    "modelPatterns": [],
+    "cutoutType": "NONE",
+    "anchorMode": "CENTER",
+    "edgeMarginDp": 12,
+    "cutoutWidthDp": 20,
+    "cutoutBottomDp": 10,
+    "offsetXDp": 0,
+    "offsetYDp": 4,
+    "compactWidthDp": 96,
+    "compactHeightDp": 34,
+    "cornerRadiusDp": 22,
+    "notes": "Bezel-less / under-display camera screen with no cutout dead zone"
   }
 ]

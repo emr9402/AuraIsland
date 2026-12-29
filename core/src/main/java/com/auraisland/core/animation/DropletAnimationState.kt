@@ -27,7 +27,8 @@ data class DropletFrame(
     val translationYDp: Float,
     val scale: Float,
     val contentAlpha: Float,
-    val neckAlpha: Float
+    val neckAlpha: Float,
+    val orbRimAlpha: Float = 0f
 )
 
 object DropletPhysics {
@@ -72,7 +73,8 @@ object DropletPhysics {
                     translationYDp = lerp(0f, 14f, t1),
                     scale = lerp(0.72f, 0.94f, t1),
                     contentAlpha = 0f,
-                    neckAlpha = (1f - t1 * 0.9f).coerceIn(0f, 1f)
+                    neckAlpha = (1f - t1 * 0.9f).coerceIn(0f, 1f),
+                    orbRimAlpha = lerp(0.55f, 1.0f, t1)
                 )
             }
             p < 0.72f -> {
@@ -89,7 +91,8 @@ object DropletPhysics {
                     translationYDp = lerp(14f, dropDistanceDp, t2),
                     scale = lerp(0.94f, 1.0f, t2),
                     contentAlpha = 0f,
-                    neckAlpha = 0f
+                    neckAlpha = 0f,
+                    orbRimAlpha = lerp(1.0f, 0.28f, t2)
                 )
             }
             else -> {
@@ -105,7 +108,8 @@ object DropletPhysics {
                     translationYDp = dropDistanceDp,
                     scale = 1f,
                     contentAlpha = t3,
-                    neckAlpha = 0f
+                    neckAlpha = 0f,
+                    orbRimAlpha = lerp(0.28f, 0f, t3)
                 )
             }
         }

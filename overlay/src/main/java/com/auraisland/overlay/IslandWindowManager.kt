@@ -184,7 +184,8 @@ class IslandWindowManager(
 
                 val suppressed = ui.isSuppressed || !settings.enabled
                 val idleOff = ui.mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.OFF
-                val shouldHide = suppressed || idleOff
+                val showGuideOnly = !suppressed && idleOff && settings.showAlignmentGuide
+                val shouldHide = suppressed || (idleOff && !settings.showAlignmentGuide)
                 view.visibility = if (shouldHide) View.GONE else View.VISIBLE
 
                 val wantFocusable = ui.mode == IslandMode.EXPANDED && ui.isInlineReplyFocused
@@ -209,7 +210,7 @@ class IslandWindowManager(
                         WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
                 }
 
-                if (shouldHide) {
+                if (shouldHide || showGuideOnly) {
                     flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 }
                 params.flags = flags
@@ -218,16 +219,17 @@ class IslandWindowManager(
                 val anchor = settings.resolvedAnchor()
                 val wasExpanded = lastMode == IslandMode.EXPANDED
                 lastMode = ui.mode
+                val isDetachedLayout = settings.expansionLayoutStyle != ExpansionLayoutStyle.CLASSIC
 
-                if (ui.mode == IslandMode.EXPANDED) {
+                if (ui.mode == IslandMode.EXPANDED || (!suppressed && settings.showAlignmentGuide)) {
                     collapseWidthJob?.cancel()
                     collapseWidthJob = null
                     params.width = WindowManager.LayoutParams.MATCH_PARENT
                     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     params.x = 0
                     safeUpdateLayout(view, params)
-                } else if (wasExpanded && settings.expansionLayoutStyle == ExpansionLayoutStyle.DROPLET && !shouldHide) {
-                    // Keep MATCH_PARENT briefly while the reverse liquid droplet retracts cleanly into the pill
+                } else if (wasExpanded && isDetachedLayout && !shouldHide) {
+                    // Keep MATCH_PARENT briefly while the reverse detached transition retracts cleanly into the pill
                     params.width = WindowManager.LayoutParams.MATCH_PARENT
                     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     params.x = 0
@@ -236,7 +238,7 @@ class IslandWindowManager(
                     collapseWidthJob?.cancel()
                     collapseWidthJob = uiScope?.launch {
                         delay(420L)
-                        if (stateEngine.uiState.value.mode != IslandMode.EXPANDED) {
+                        if (stateEngine.uiState.value.mode != IslandMode.EXPANDED && !settingsFlow.value.showAlignmentGuide) {
                             val liveSettings = settingsFlow.value
                             val liveAnchor = liveSettings.resolvedAnchor()
                             params.width = WindowManager.LayoutParams.WRAP_CONTENT

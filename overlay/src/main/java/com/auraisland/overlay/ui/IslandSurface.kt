@@ -1,5 +1,6 @@
 package com.auraisland.overlay.ui
 
+import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,7 +27,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.auraisland.core.model.AuraSettings
@@ -269,6 +272,31 @@ fun IslandSurface(
         }
 
         Box(modifier = Modifier.matchParentSize().then(effectiveBgModifier))
+
+        // Clipped inner RenderEffect blur depth on API 31+ glass themes (strictly inside rounded shape, zero outer bleed)
+        val wantsGlassBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            settings.blurEnabled && (
+                (isExpandedCard && (cardTheme == CardThemeStyle.CRYSTAL_GLASS || cardTheme == CardThemeStyle.DARK_TRANSLUCENT)) ||
+                    (cardTheme == CardThemeStyle.MATCH_PILL && (pillTheme == PillThemeStyle.FLUID_GLASS || pillTheme == PillThemeStyle.GLASS_EDGE))
+                )
+        if (wantsGlassBlur) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        clip = true
+                        this.shape = shape
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                20f,
+                                20f,
+                                android.graphics.Shader.TileMode.CLAMP
+                            ).asComposeRenderEffect()
+                        }
+                    }
+                    .then(effectiveBgModifier)
+            )
+        }
 
         // Protective dark readability scrim on glass/translucent cards
         if (isExpandedCard) {

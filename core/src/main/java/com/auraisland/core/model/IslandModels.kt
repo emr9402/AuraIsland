@@ -213,8 +213,11 @@ sealed interface LiveActivity {
     data class FlashlightActivity(
         override val id: String = "flashlight",
         val isOn: Boolean,
+        val level: Int = if (isOn) 3 else 0, // 0 = off, 1..5 = 20%..100%
+        val supportsVariableStrength: Boolean = true,
         override val timestampMs: Long = System.currentTimeMillis()
     ) : LiveActivity {
+        val brightnessPercent: Int get() = if (!isOn) 0 else (level.coerceIn(1, 5) * 20)
         override val priority: Int = 58
         override val accentColorArgb: Long = if (isOn) 0xFFFFD60A else 0xFF8E8E93
         override val isPersistent: Boolean = isOn
@@ -222,9 +225,11 @@ sealed interface LiveActivity {
 
     data class RecordingActivity(
         override val id: String = "recording",
-        val label: String = "Ses Kaydı",
+        val label: String = "Ekran kaydı",
         val startedAtElapsedMs: Long,
+        val accumulatedMs: Long = 0L,
         val isRecording: Boolean = true,
+        val isPaused: Boolean = false,
         override val timestampMs: Long = System.currentTimeMillis()
     ) : LiveActivity {
         override val priority: Int = 72
@@ -249,9 +254,12 @@ sealed interface LiveActivity {
 
     data class NavigationActivity(
         override val id: String = "navigation",
-        val maneuverText: String,
+        val roadName: String = "Atatürk Caddesi",
+        val maneuverText: String = "Sağa dön",
         val distanceText: String,
         val etaText: String,
+        val remainingDistanceText: String = "4,2 km",
+        val arrivalTimeText: String = "23:58",
         val direction: NavDirection = NavDirection.RIGHT,
         override val timestampMs: Long = System.currentTimeMillis()
     ) : LiveActivity {
@@ -284,6 +292,7 @@ data class IslandUiState(
     val mode: IslandMode = IslandMode.IDLE,
     val primaryActivity: LiveActivity? = null,
     val secondaryActivity: LiveActivity? = null,
+    val activeActivities: List<LiveActivity> = emptyList(),
     val isScreenOn: Boolean = true,
     val isFullscreenSuppressed: Boolean = false,
     val isShadeSuppressed: Boolean = false,
@@ -294,6 +303,7 @@ data class IslandUiState(
     val idlePulseNonce: Long = 0L,
     val isOverlayEnabled: Boolean = true,
     val isTorchOn: Boolean = false,
+    val torchLevel: Int = 0,
     val ringerState: RingerState = RingerState.NORMAL
 ) {
     val isSuppressed: Boolean

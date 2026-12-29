@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,8 @@ import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
@@ -69,6 +72,7 @@ import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material.icons.rounded.Vibration
@@ -89,11 +93,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -118,6 +126,7 @@ import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.CardThemeStyle
 import com.auraisland.core.model.CutoutPlacementMode
 import com.auraisland.core.model.ExpansionLayoutStyle
+import com.auraisland.core.model.FaceIdDisplayStyle
 import com.auraisland.core.model.FaceIdStatus
 import com.auraisland.core.model.GestureAction
 import com.auraisland.core.model.GestureType
@@ -135,6 +144,7 @@ import com.auraisland.notifications.NotificationActionRegistry
 import com.auraisland.overlay.GestureActionExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 import kotlin.math.max
 
 @Composable
@@ -150,9 +160,11 @@ fun IslandOverlayRoot(
     val uiState by stateEngine.uiState.collectAsState()
     val settings by settingsFlow.collectAsState()
     val context = LocalContext.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
 
     if (!settings.enabled || uiState.isSuppressed) return
-    if (uiState.mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.OFF) return
+    val idleOff = uiState.mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.OFF
+    if (idleOff && !settings.showAlignmentGuide) return
 
     val anchor = settings.resolvedAnchor()
     val horizontalAlign = when {
@@ -173,82 +185,142 @@ fun IslandOverlayRoot(
     Box(
         modifier = Modifier
             .background(Color.Transparent)
-            .then(if (uiState.mode == IslandMode.EXPANDED) Modifier.fillMaxWidth() else Modifier)
-            .padding(
-                top = effectiveTopDp,
-                start = startPad,
-                end = endPad
-            ),
-        contentAlignment = horizontalAlign
+            .then(if (uiState.mode == IslandMode.EXPANDED || settings.showAlignmentGuide) Modifier.fillMaxWidth() else Modifier)
     ) {
-        DynamicIslandView(
-            uiState = uiState,
-            settings = settings,
-            bitmapCache = bitmapCache,
-            onGesture = { gestureType ->
-                val action = if (uiState.mode == IslandMode.IDLE) {
-                    when (gestureType) {
-                        GestureType.DOUBLE_TAP -> settings.idleDoubleTapAction
-                        GestureType.LONG_PRESS -> settings.idleLongPressAction
-                        GestureType.SINGLE_TAP -> {
-                            if (settings.idleTouchReact) stateEngine.triggerIdlePulse()
-                            GestureAction.NONE
+        if (!idleOff) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (uiState.mode == IslandMode.EXPANDED) 1f else 1f)
+                    .padding(top = effectiveTopDp, start = startPad, end = endPad),
+                contentAlignment = horizontalAlign
+            ) {
+                DynamicIslandView(
+                    uiState = uiState,
+                    settings = settings,
+                    bitmapCache = bitmapCache,
+                    onGesture = { gestureType ->
+                        val action = if (uiState.mode == IslandMode.IDLE) {
+                            when (gestureType) {
+                                GestureType.DOUBLE_TAP -> settings.idleDoubleTapAction
+                                GestureType.LONG_PRESS -> settings.idleLongPressAction
+                                GestureType.SINGLE_TAP -> {
+                                    if (settings.idleTouchReact) stateEngine.triggerIdlePulse()
+                                    GestureAction.NONE
+                                }
+                                else -> GestureAction.NONE
+                            }
+                        } else {
+                            settings.gestures[gestureType] ?: GestureAction.NONE
                         }
-                        else -> GestureAction.NONE
-                    }
-                } else {
-                    settings.gestures[gestureType] ?: GestureAction.NONE
-                }
-                val pkg = settings.gestureLaunchPackages[gestureType]
-                if (action != GestureAction.NONE) {
-                    gestureExecutor.execute(action, pkg)
-                }
-            },
-            onInteraction = { stateEngine.resetAutoCollapseTimer() },
-            onSwapMinimal = { stateEngine.swapPrimaryAndSecondary() },
-            onExpand = { stateEngine.expand() },
-            onCollapse = { stateEngine.collapse() },
-            onDismiss = { id -> stateEngine.dismissActivity(id) },
-            onMediaPlayPause = { mediaMonitor.playPause(); stateEngine.resetAutoCollapseTimer() },
-            onMediaPrev = { mediaMonitor.skipPrevious(); stateEngine.resetAutoCollapseTimer() },
-            onMediaNext = { mediaMonitor.skipNext(); stateEngine.resetAutoCollapseTimer() },
-            onMediaSeek = { ms -> mediaMonitor.seekTo(ms); stateEngine.resetAutoCollapseTimer() },
-            onOpenMediaApp = { mediaMonitor.openCurrentMediaApp(); stateEngine.collapse() },
-            onOpenAudioOutput = {
-                gestureExecutor.openAudioOutputPicker((uiState.primaryActivity as? LiveActivity.MediaActivity)?.packageName)
-                stateEngine.resetAutoCollapseTimer()
-            },
-            onOpenBatteryInfo = {
-                gestureExecutor.openBatteryInfo()
-                stateEngine.collapse()
-            },
-            onOpenNotification = { key -> notificationActions.openContent(key); stateEngine.collapse() },
-            onNotificationAction = { key, idx -> notificationActions.triggerAction(key, idx); stateEngine.collapse() },
-            onQuickReplySend = { key, reply ->
-                val sent = notificationActions.sendQuickReply(context, key, reply)
-                stateEngine.setInlineReplyFocused(false)
-                if (sent) stateEngine.collapse()
-            },
-            onReplyFocusChanged = { focused -> stateEngine.setInlineReplyFocused(focused) },
-            onAnswerCall = { key -> notificationActions.answerCall(key); stateEngine.collapse() },
-            onDeclineCall = { key -> notificationActions.declineCall(key); stateEngine.collapse() },
-            onToggleStopwatch = { stopwatchController.toggleStopwatch(); stateEngine.resetAutoCollapseTimer() },
-            onResetStopwatch = { stopwatchController.resetStopwatch() },
-            onToggleTimer = { stopwatchController.toggleTimerPause(); stateEngine.resetAutoCollapseTimer() },
-            onResetTimer = { stopwatchController.resetTimer() },
-            onQuickToolClick = { tool ->
-                when (tool) {
-                    QuickToolType.FLASHLIGHT -> gestureExecutor.toggleFlashlight()
-                    QuickToolType.CAMERA -> gestureExecutor.openCamera()
-                    QuickToolType.STOPWATCH -> stopwatchController.toggleStopwatch()
-                    QuickToolType.RINGER_MODE -> gestureExecutor.cycleRingerMode()
-                    QuickToolType.CALCULATOR -> gestureExecutor.openCalculator()
-                    QuickToolType.NOTES -> gestureExecutor.openNotes()
-                    QuickToolType.SCREENSHOT -> gestureExecutor.execute(GestureAction.TAKE_SCREENSHOT)
-                }
-            },
-            onLaunchApp = { pkg -> gestureExecutor.launchApp(pkg) }
-        )
+                        val pkg = settings.gestureLaunchPackages[gestureType]
+                        if (action != GestureAction.NONE) {
+                            gestureExecutor.execute(action, pkg)
+                        }
+                    },
+                    onInteraction = { stateEngine.resetAutoCollapseTimer() },
+                    onSwapMinimal = { stateEngine.swapPrimaryAndSecondary() },
+                    onCycleActivity = { delta -> stateEngine.cycleActivity(delta) },
+                    onSelectActivity = { id -> stateEngine.selectActivity(id) },
+                    onExpand = { stateEngine.expand() },
+                    onCollapse = { stateEngine.collapse() },
+                    onDismiss = { id -> stateEngine.dismissActivity(id) },
+                    onMediaPlayPause = { mediaMonitor.playPause(); stateEngine.resetAutoCollapseTimer() },
+                    onMediaPrev = { mediaMonitor.skipPrevious(); stateEngine.resetAutoCollapseTimer() },
+                    onMediaNext = { mediaMonitor.skipNext(); stateEngine.resetAutoCollapseTimer() },
+                    onMediaSeek = { ms -> mediaMonitor.seekTo(ms); stateEngine.resetAutoCollapseTimer() },
+                    onOpenMediaApp = { mediaMonitor.openCurrentMediaApp(); stateEngine.collapse() },
+                    onOpenAudioOutput = {
+                        gestureExecutor.openAudioOutputPicker((uiState.primaryActivity as? LiveActivity.MediaActivity)?.packageName)
+                        stateEngine.resetAutoCollapseTimer()
+                    },
+                    onOpenBatteryInfo = {
+                        gestureExecutor.openBatteryInfo()
+                        stateEngine.collapse()
+                    },
+                    onOpenNotification = { key -> notificationActions.openContent(key); stateEngine.collapse() },
+                    onNotificationAction = { key, idx -> notificationActions.triggerAction(key, idx); stateEngine.collapse() },
+                    onQuickReplySend = { key, reply ->
+                        val sent = notificationActions.sendQuickReply(context, key, reply)
+                        stateEngine.setInlineReplyFocused(false)
+                        if (sent) stateEngine.collapse()
+                    },
+                    onReplyFocusChanged = { focused -> stateEngine.setInlineReplyFocused(focused) },
+                    onAnswerCall = { key -> notificationActions.answerCall(key); stateEngine.collapse() },
+                    onDeclineCall = { key -> notificationActions.declineCall(key); stateEngine.collapse() },
+                    onToggleStopwatch = { stopwatchController.toggleStopwatch(); stateEngine.resetAutoCollapseTimer() },
+                    onResetStopwatch = { stopwatchController.resetStopwatch() },
+                    onToggleTimer = { stopwatchController.toggleTimerPause(); stateEngine.resetAutoCollapseTimer() },
+                    onResetTimer = { stopwatchController.resetTimer() },
+                    onSetTorchLevel = { lvl -> gestureExecutor.setTorchLevel(lvl); stateEngine.resetAutoCollapseTimer() },
+                    onToggleRecordingPause = { stateEngine.toggleRecordingPause(SystemClock.elapsedRealtime()) },
+                    onStopRecording = { stateEngine.stopRecording() },
+                    onExitNavigation = { stateEngine.exitNavigation() },
+                    onQuickToolClick = { tool ->
+                        when (tool) {
+                            QuickToolType.FLASHLIGHT -> gestureExecutor.toggleFlashlight()
+                            QuickToolType.CAMERA -> gestureExecutor.openCamera()
+                            QuickToolType.STOPWATCH -> stopwatchController.toggleStopwatch()
+                            QuickToolType.RINGER_MODE -> gestureExecutor.cycleRingerMode()
+                            QuickToolType.CALCULATOR -> gestureExecutor.openCalculator()
+                            QuickToolType.NOTES -> gestureExecutor.openNotes()
+                            QuickToolType.SCREENSHOT -> gestureExecutor.execute(GestureAction.TAKE_SCREENSHOT)
+                        }
+                    },
+                    onLaunchApp = { pkg -> gestureExecutor.launchApp(pkg) }
+                )
+            }
+        }
+
+        // Live thin green alignment ring strictly over detected camera cutout bounds
+        if (settings.showAlignmentGuide) {
+            CutoutAlignmentGuideOverlay(
+                settings = settings,
+                screenWidthDp = screenWidthDp.toFloat()
+            )
+        }
+    }
+}
+
+@Composable
+private fun CutoutAlignmentGuideOverlay(
+    settings: AuraSettings,
+    screenWidthDp: Float
+) {
+    val rect = IslandLayoutMath.computeCutoutRectDp(settings, screenWidthDp)
+    val guideColor = Color(0xFF30D158)
+    Box(
+        modifier = Modifier
+            .offset(x = (rect.leftDp - 3f).coerceAtLeast(0f).dp, y = rect.topDp.dp)
+            .size(width = (rect.widthDp + 6f).dp, height = (rect.heightDp + 4f).dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 1.8.dp.toPx()
+            val inset = strokePx / 2f
+            val cr = CornerRadius(size.minDimension / 2f, size.minDimension / 2f)
+            // Soft outer halo
+            drawRoundRect(
+                color = guideColor.copy(alpha = 0.25f),
+                topLeft = Offset(0f, 0f),
+                size = size,
+                cornerRadius = cr,
+                style = Stroke(width = 4.dp.toPx())
+            )
+            // Crisp green camera cutout ring
+            drawRoundRect(
+                color = guideColor,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - strokePx, size.height - strokePx),
+                cornerRadius = cr,
+                style = Stroke(width = strokePx)
+            )
+            // Faint alignment crosshair ticks
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            drawLine(guideColor.copy(alpha = 0.65f), Offset(cx, 0f), Offset(cx, 5.dp.toPx()), strokeWidth = 1.dp.toPx())
+            drawLine(guideColor.copy(alpha = 0.65f), Offset(cx, size.height - 5.dp.toPx()), Offset(cx, size.height), strokeWidth = 1.dp.toPx())
+            drawLine(guideColor.copy(alpha = 0.65f), Offset(0f, cy), Offset(5.dp.toPx(), cy), strokeWidth = 1.dp.toPx())
+            drawLine(guideColor.copy(alpha = 0.65f), Offset(size.width - 5.dp.toPx(), cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
+        }
     }
 }
 
@@ -260,6 +332,8 @@ fun DynamicIslandView(
     onGesture: (GestureType) -> Unit = {},
     onInteraction: () -> Unit = {},
     onSwapMinimal: () -> Unit = {},
+    onCycleActivity: (Int) -> Unit = {},
+    onSelectActivity: (String) -> Unit = {},
     onExpand: () -> Unit = {},
     onCollapse: () -> Unit = {},
     onDismiss: (String) -> Unit = {},
@@ -280,6 +354,10 @@ fun DynamicIslandView(
     onResetStopwatch: () -> Unit = {},
     onToggleTimer: () -> Unit = {},
     onResetTimer: () -> Unit = {},
+    onSetTorchLevel: (Int) -> Unit = {},
+    onToggleRecordingPause: () -> Unit = {},
+    onStopRecording: () -> Unit = {},
+    onExitNavigation: () -> Unit = {},
     onQuickToolClick: (QuickToolType) -> Unit = {},
     onLaunchApp: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -291,7 +369,12 @@ fun DynamicIslandView(
     val anchor = settings.resolvedAnchor()
     val haptic = LocalHapticFeedback.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
-    val isDropletMode = settings.expansionLayoutStyle == ExpansionLayoutStyle.DROPLET
+
+    val layoutStyle = settings.expansionLayoutStyle
+    val isDetachedLayout = layoutStyle != ExpansionLayoutStyle.CLASSIC
+    val isDropletMode = layoutStyle == ExpansionLayoutStyle.DROPLET
+    val isSatelliteMode = layoutStyle == ExpansionLayoutStyle.SATELLITE
+    val isSplitMode = layoutStyle == ExpansionLayoutStyle.SPLIT
 
     val dpSpring: SpringSpec<Dp> = remember(settings.animationSpeed, settings.springFlexibility) {
         spring(
@@ -302,7 +385,7 @@ fun DynamicIslandView(
 
     var replyBoxOpen by remember(primary?.id) { mutableStateOf(false) }
     var lastExpandedActivity by remember { mutableStateOf<LiveActivity?>(primary) }
-    LaunchedEffect(mode, primary?.id) {
+    LaunchedEffect(mode, primary?.id, primary) {
         if (mode == IslandMode.EXPANDED && primary != null) {
             lastExpandedActivity = primary
         } else {
@@ -311,10 +394,10 @@ fun DynamicIslandView(
         }
     }
 
-    // 3-stage Liquid Droplet spring animator (0f = attached pill, 1f = expanded card)
+    // Detached layout spring animator (0f = compact pill, 1f = detached expanded card)
     val dropletAnim = remember { Animatable(if (mode == IslandMode.EXPANDED) 1f else 0f) }
-    LaunchedEffect(mode, isDropletMode, isAnimating) {
-        if (!isDropletMode) {
+    LaunchedEffect(mode, isDetachedLayout, isAnimating) {
+        if (!isDetachedLayout) {
             dropletAnim.snapTo(if (mode == IslandMode.EXPANDED) 1f else 0f)
         } else if (mode == IslandMode.EXPANDED) {
             if (isAnimating) {
@@ -358,7 +441,7 @@ fun DynamicIslandView(
         label = "idle_bounce"
     )
 
-    val pillMode = if (isDropletMode && mode == IslandMode.EXPANDED) {
+    val pillMode = if (isDetachedLayout && mode == IslandMode.EXPANDED) {
         if (secondary != null) IslandMode.MINIMAL else if (primary != null) IslandMode.COMPACT else IslandMode.IDLE
     } else {
         mode
@@ -376,6 +459,9 @@ fun DynamicIslandView(
     }
 
     val expandedActivity = if (mode == IslandMode.EXPANDED) primary else lastExpandedActivity
+    val hasMultiActivities = uiState.activeActivities.size > 1
+    val multiDotsExtraDp = if (hasMultiActivities && expandedActivity !is LiveActivity.FlashlightActivity && expandedActivity !is LiveActivity.FaceIdActivity) 16f else 0f
+
     val expandedWidthDp = IslandLayoutMath.computeTargetWidthDp(
         mode = IslandMode.EXPANDED,
         primary = expandedActivity,
@@ -383,23 +469,31 @@ fun DynamicIslandView(
         screenWidthDp = screenWidthDp.toFloat()
     )
     val rawExpandedHeightDp = when (expandedActivity) {
-        is LiveActivity.QuickDockActivity -> 202f
-        is LiveActivity.MediaActivity -> 196f
-        is LiveActivity.NotificationActivity -> if (replyBoxOpen) 194f else 148f
-        is LiveActivity.CallActivity -> 104f
+        is LiveActivity.QuickDockActivity -> 206f
+        is LiveActivity.MediaActivity -> 198f
+        is LiveActivity.NotificationActivity -> if (replyBoxOpen) 196f else 150f
+        is LiveActivity.CallActivity -> 108f
         is LiveActivity.BluetoothActivity -> {
             val hasBat = expandedActivity.leftBattery != null || expandedActivity.rightBattery != null ||
                 expandedActivity.caseBattery != null || expandedActivity.batteryLevel != null
-            if (hasBat) 168f else 104f
+            if (hasBat) 172f else 106f
         }
-        is LiveActivity.ChargingActivity -> if (settings.showChargingDetails) 124f else 110f
-        is LiveActivity.StopwatchActivity, is LiveActivity.TimerActivity -> 118f
-        is LiveActivity.FaceIdActivity -> 150f
-        is LiveActivity.NavigationActivity -> 116f
-        is LiveActivity.LiveScoreActivity -> 112f
-        else -> 98f
+        is LiveActivity.ChargingActivity -> 128f
+        is LiveActivity.StopwatchActivity -> 122f
+        is LiveActivity.TimerActivity -> 152f
+        is LiveActivity.RecordingActivity -> 138f
+        is LiveActivity.NavigationActivity -> 154f
+        is LiveActivity.FlashlightActivity -> 214f
+        is LiveActivity.FaceIdActivity -> 156f
+        is LiveActivity.LiveScoreActivity -> 114f
+        else -> 100f
+    } + multiDotsExtraDp
+
+    val expandedCornerDp = when (expandedActivity) {
+        is LiveActivity.FaceIdActivity -> 40f
+        is LiveActivity.FlashlightActivity -> 36f
+        else -> 34f
     }
-    val expandedCornerDp = if (expandedActivity is LiveActivity.FaceIdActivity) 38f else 34f
 
     val effectiveTopDp = IslandLayoutMath.computeEffectiveTopOffsetDp(settings)
     val pillBounds = IslandLayoutMath.computeHorizontalBoundsDp(pillMode, primary, settings, screenWidthDp.toFloat())
@@ -412,14 +506,14 @@ fun DynamicIslandView(
         screenWidthDp = screenWidthDp.toFloat()
     )
 
-    val expandedTopSafePadDp = if (settings.cutoutPlacementMode == CutoutPlacementMode.OVER_CUTOUT && !isDropletMode) {
+    val expandedTopSafePadDp = if (settings.cutoutPlacementMode == CutoutPlacementMode.OVER_CUTOUT && !isDetachedLayout) {
         (settings.cutoutBottomDp - effectiveTopDp + 4f).coerceAtLeast(0f)
     } else 0f
     val expandedHeightDp = rawExpandedHeightDp + expandedTopSafePadDp
 
-    val standardTargetW = if (mode == IslandMode.EXPANDED && !isDropletMode) expandedWidthDp.dp else pillWidthDp.dp
-    val standardTargetH = if (mode == IslandMode.EXPANDED && !isDropletMode) expandedHeightDp.dp else pillHeightDp.dp
-    val standardTargetR = if (mode == IslandMode.EXPANDED && !isDropletMode) expandedCornerDp.dp else settings.cornerRadiusDp.dp.coerceIn(14.dp, 32.dp)
+    val standardTargetW = if (mode == IslandMode.EXPANDED && !isDetachedLayout) expandedWidthDp.dp else pillWidthDp.dp
+    val standardTargetH = if (mode == IslandMode.EXPANDED && !isDetachedLayout) expandedHeightDp.dp else pillHeightDp.dp
+    val standardTargetR = if (mode == IslandMode.EXPANDED && !isDetachedLayout) expandedCornerDp.dp else settings.cornerRadiusDp.dp.coerceIn(14.dp, 32.dp)
 
     val animWidth by animateDpAsState(targetValue = standardTargetW, animationSpec = dpSpring, label = "island_w")
     val animHeight by animateDpAsState(targetValue = standardTargetH, animationSpec = dpSpring, label = "island_h")
@@ -430,26 +524,53 @@ fun DynamicIslandView(
     val isMediaPlaying = (primary as? LiveActivity.MediaActivity)?.isPlaying ?: true
     val hiddenAlpha = if (mode == IslandMode.IDLE && settings.idleDisplayMode == IdleDisplayMode.HIDDEN) 0f else 1f
 
+    // Split layout side-spring outward offset when detached card opens
+    val splitShiftPx = if (isSplitMode) (dropletAnim.value * 12f) else 0f
+
     var cumulativeDrag by remember { mutableFloatStateOf(0f) }
     var verticalDrag by remember { mutableFloatStateOf(0f) }
 
-    val showDropletLayer = isDropletMode && dropletAnim.value > 0.01f && expandedActivity != null
+    val detachedActivity = expandedActivity?.takeIf { isDetachedLayout && dropletAnim.value > 0.01f }
+    val showSatelliteBubble = primary != null && (
+        (pillMode == IslandMode.MINIMAL && secondary != null) ||
+            (isSatelliteMode && (pillMode == IslandMode.COMPACT || mode == IslandMode.EXPANDED))
+        )
+    val satelliteTarget = secondary ?: primary
 
     Box(
         modifier = modifier.background(Color.Transparent),
-        contentAlignment = if (showDropletLayer) Alignment.TopCenter else when (anchor) {
+        contentAlignment = if (detachedActivity != null) Alignment.TopCenter else when (anchor) {
             AnchorMode.LEFT_EDGE -> Alignment.TopStart
             AnchorMode.RIGHT_EDGE -> Alignment.TopEnd
             else -> Alignment.TopCenter
         }
     ) {
-        // Upper Pill Row (stays visible at top during Liquid Droplet expansion)
+        // Upper Pill Row (stays visible at top during DROPLET / SATELLITE / SPLIT expansion)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (pillMode == IslandMode.MINIMAL && secondary != null && anchor == AnchorMode.RIGHT_EDGE) {
-                SecondaryBubblePill(secondary, settings, bitmapCache, isAnimating, onSwapMinimal)
+            if (showSatelliteBubble && satelliteTarget != null && anchor == AnchorMode.RIGHT_EDGE) {
+                SecondaryBubblePill(
+                    secondary = satelliteTarget,
+                    settings = settings,
+                    bitmapCache = bitmapCache,
+                    isAnimating = isAnimating,
+                    onSwapMinimal = {
+                        if (secondary != null) onSwapMinimal() else onExpand()
+                    }
+                )
+            }
+
+            // Left split ear accent during Split layout transition
+            if (isSplitMode && splitShiftPx > 0.5f) {
+                Box(
+                    modifier = Modifier
+                        .size(width = (10f + splitShiftPx * 0.5f).dp, height = pillHeightDp.dp)
+                        .graphicsLayer { translationX = -splitShiftPx * 0.45f }
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.92f))
+                )
             }
 
             IslandSurface(
@@ -458,7 +579,7 @@ fun DynamicIslandView(
                 cornerRadius = animCorner,
                 hasActiveContent = primary != null,
                 isAnimating = isAnimating,
-                isExpandedCard = !isDropletMode && mode == IslandMode.EXPANDED,
+                isExpandedCard = !isDetachedLayout && mode == IslandMode.EXPANDED,
                 isMediaCard = primary is LiveActivity.MediaActivity,
                 isMediaPlaying = isMediaPlaying,
                 modifier = Modifier
@@ -489,18 +610,31 @@ fun DynamicIslandView(
                             }
                         )
                     }
-                    .pointerInput(settings.gestures) {
+                    .pointerInput(settings.gestures, mode, hasMultiActivities) {
                         detectHorizontalDragGestures(
                             onDragStart = { cumulativeDrag = 0f },
                             onDragEnd = {
-                                if (cumulativeDrag < -48f) onGesture(GestureType.SWIPE_LEFT)
-                                else if (cumulativeDrag > 48f) onGesture(GestureType.SWIPE_RIGHT)
+                                if (mode == IslandMode.EXPANDED && hasMultiActivities) {
+                                    if (cumulativeDrag < -44f) {
+                                        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCycleActivity(1)
+                                    } else if (cumulativeDrag > 44f) {
+                                        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCycleActivity(-1)
+                                    }
+                                } else {
+                                    if (cumulativeDrag < -48f) onGesture(GestureType.SWIPE_LEFT)
+                                    else if (cumulativeDrag > 48f) onGesture(GestureType.SWIPE_RIGHT)
+                                }
                                 cumulativeDrag = 0f
                             },
                             onHorizontalDrag = { _, dragAmount -> cumulativeDrag += dragAmount }
                         )
                     }
-                    .pointerInput(mode, primary != null, settings.hapticsEnabled) {
+                    .pointerInput(mode, primary != null, settings.hapticsEnabled, expandedActivity is LiveActivity.FlashlightActivity) {
+                        if (mode == IslandMode.EXPANDED && expandedActivity is LiveActivity.FlashlightActivity) {
+                            return@pointerInput
+                        }
                         detectVerticalDragGestures(
                             onDragStart = { verticalDrag = 0f },
                             onDragEnd = {
@@ -519,7 +653,7 @@ fun DynamicIslandView(
                     }
             ) {
                 AnimatedContent(
-                    targetState = Pair(if (!isDropletMode && mode == IslandMode.EXPANDED) IslandMode.EXPANDED else pillMode, primary),
+                    targetState = Pair(if (!isDetachedLayout && mode == IslandMode.EXPANDED) IslandMode.EXPANDED else pillMode, primary),
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "island_content"
                 ) { (currentMode, activity) ->
@@ -548,8 +682,237 @@ fun DynamicIslandView(
                                 if (expandedTopSafePadDp > 0f) {
                                     Spacer(modifier = Modifier.height(expandedTopSafePadDp.dp))
                                 }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    ExpandedContent(
+                                        activity = activity,
+                                        settings = settings,
+                                        uiState = uiState,
+                                        bitmapCache = bitmapCache,
+                                        isAnimating = isAnimating,
+                                        replyBoxOpen = replyBoxOpen,
+                                        onOpenReplyBox = {
+                                            replyBoxOpen = true
+                                            onInteraction()
+                                            onReplyFocusChanged(true)
+                                        },
+                                        onInteraction = onInteraction,
+                                        onCollapse = onCollapse,
+                                        onDismiss = onDismiss,
+                                        onMediaPlayPause = onMediaPlayPause,
+                                        onMediaPrev = onMediaPrev,
+                                        onMediaNext = onMediaNext,
+                                        onMediaSeek = onMediaSeek,
+                                        onOpenMediaApp = onOpenMediaApp,
+                                        onOpenAudioOutput = onOpenAudioOutput,
+                                        onOpenBatteryInfo = onOpenBatteryInfo,
+                                        onOpenNotification = onOpenNotification,
+                                        onNotificationAction = onNotificationAction,
+                                        onQuickReplySend = { key, txt ->
+                                            replyBoxOpen = false
+                                            onQuickReplySend(key, txt)
+                                        },
+                                        onReplyFocusChanged = onReplyFocusChanged,
+                                        onAnswerCall = onAnswerCall,
+                                        onDeclineCall = onDeclineCall,
+                                        onToggleStopwatch = onToggleStopwatch,
+                                        onResetStopwatch = onResetStopwatch,
+                                        onToggleTimer = onToggleTimer,
+                                        onResetTimer = onResetTimer,
+                                        onSetTorchLevel = onSetTorchLevel,
+                                        onToggleRecordingPause = onToggleRecordingPause,
+                                        onStopRecording = onStopRecording,
+                                        onExitNavigation = onExitNavigation,
+                                        onQuickToolClick = onQuickToolClick,
+                                        onLaunchApp = onLaunchApp
+                                    )
+                                }
+                                if (hasMultiActivities && multiDotsExtraDp > 0f) {
+                                    MultiActivityPageDots(
+                                        activities = uiState.activeActivities,
+                                        currentId = activity.id,
+                                        onSelect = onSelectActivity
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            CutoutAwareCompactRow(
+                                activity = activity,
+                                settings = settings,
+                                safeZones = pillSafeZones,
+                                anchor = anchor,
+                                bitmapCache = bitmapCache,
+                                isAnimating = isAnimating
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Right split ear accent during Split layout transition
+            if (isSplitMode && splitShiftPx > 0.5f) {
+                Box(
+                    modifier = Modifier
+                        .size(width = (10f + splitShiftPx * 0.5f).dp, height = pillHeightDp.dp)
+                        .graphicsLayer { translationX = splitShiftPx * 0.45f }
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.92f))
+                )
+            }
+
+            if (showSatelliteBubble && satelliteTarget != null && anchor != AnchorMode.RIGHT_EDGE) {
+                SecondaryBubblePill(
+                    secondary = satelliteTarget,
+                    settings = settings,
+                    bitmapCache = bitmapCache,
+                    isAnimating = isAnimating,
+                    onSwapMinimal = {
+                        if (secondary != null) onSwapMinimal() else onExpand()
+                    }
+                )
+            }
+        }
+
+        // Detached Expansion Overlay for DROPLET (bright-rimmed orb), SATELLITE, and SPLIT layouts
+        if (detachedActivity != null) {
+            val progress = dropletAnim.value.coerceIn(0f, 1f)
+            val dropDistanceDp = pillHeightDp + 10f
+            val frame = DropletPhysics.computeFrame(
+                progress = progress,
+                isExpanding = mode == IslandMode.EXPANDED,
+                targetExpandedWidthDp = expandedWidthDp,
+                targetExpandedHeightDp = rawExpandedHeightDp,
+                targetExpandedCornerDp = expandedCornerDp,
+                dropDistanceDp = dropDistanceDp
+            )
+
+            val cardWidthDp: Float
+            val cardHeightDp: Float
+            val cardCornerDp: Float
+            val cardTranslationXDp: Float
+            val cardTranslationYDp: Float
+            val cardScaleX: Float
+            val cardScaleY: Float
+            val cardContentAlpha: Float
+
+            when (layoutStyle) {
+                ExpansionLayoutStyle.SATELLITE -> {
+                    val dir = if (anchor == AnchorMode.RIGHT_EDGE) -1f else 1f
+                    cardWidthDp = expandedWidthDp
+                    cardHeightDp = rawExpandedHeightDp
+                    cardCornerDp = expandedCornerDp
+                    cardTranslationXDp = dir * (1f - progress) * 44f
+                    cardTranslationYDp = dropDistanceDp * (0.4f + 0.6f * progress)
+                    cardScaleX = 0.62f + 0.38f * progress
+                    cardScaleY = 0.56f + 0.44f * progress
+                    cardContentAlpha = ((progress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                }
+                ExpansionLayoutStyle.SPLIT -> {
+                    cardWidthDp = expandedWidthDp
+                    cardHeightDp = rawExpandedHeightDp
+                    cardCornerDp = expandedCornerDp
+                    cardTranslationXDp = 0f
+                    cardTranslationYDp = dropDistanceDp
+                    cardScaleX = 0.72f + 0.28f * progress
+                    cardScaleY = 0.48f + 0.52f * progress
+                    cardContentAlpha = ((progress - 0.38f) / 0.62f).coerceIn(0f, 1f)
+                }
+                else -> {
+                    cardWidthDp = frame.widthDp
+                    cardHeightDp = frame.heightDp
+                    cardCornerDp = frame.cornerRadiusDp
+                    cardTranslationXDp = 0f
+                    cardTranslationYDp = frame.translationYDp
+                    cardScaleX = frame.scale
+                    cardScaleY = frame.scale
+                    cardContentAlpha = frame.contentAlpha
+                }
+            }
+
+            // Liquid neck bridge strictly for DROPLET mode
+            if (isDropletMode && frame.neckAlpha > 0.02f) {
+                Canvas(
+                    modifier = Modifier
+                        .padding(top = (pillHeightDp - 4f).coerceAtLeast(0f).dp)
+                        .size(width = 48.dp, height = 24.dp)
+                        .alpha(frame.neckAlpha)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val neckPath = Path().apply {
+                        moveTo(w * 0.14f, 0f)
+                        quadraticTo(w * 0.5f, h * 0.72f, w * 0.30f, h)
+                        lineTo(w * 0.70f, h)
+                        quadraticTo(w * 0.5f, h * 0.72f, w * 0.86f, 0f)
+                        close()
+                    }
+                    drawPath(neckPath, color = Color.Black)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = cardTranslationXDp.dp.toPx()
+                        translationY = cardTranslationYDp.dp.toPx()
+                        scaleX = cardScaleX
+                        scaleY = cardScaleY
+                        alpha = if (isDropletMode) 1f else progress.coerceIn(0.05f, 1f)
+                    }
+            ) {
+                IslandSurface(
+                    settings = settings,
+                    accentColor = expandedAccentColor,
+                    cornerRadius = cardCornerDp.dp,
+                    hasActiveContent = true,
+                    isAnimating = isAnimating,
+                    isExpandedCard = true,
+                    isMediaCard = detachedActivity is LiveActivity.MediaActivity,
+                    isMediaPlaying = (detachedActivity as? LiveActivity.MediaActivity)?.isPlaying ?: true,
+                    modifier = Modifier
+                        .size(width = cardWidthDp.dp, height = cardHeightDp.dp)
+                        .pointerInput(hasMultiActivities, settings.hapticsEnabled) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { cumulativeDrag = 0f },
+                                onDragEnd = {
+                                    if (hasMultiActivities) {
+                                        if (cumulativeDrag < -44f) {
+                                            if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onCycleActivity(1)
+                                        } else if (cumulativeDrag > 44f) {
+                                            if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onCycleActivity(-1)
+                                        }
+                                    }
+                                    cumulativeDrag = 0f
+                                },
+                                onHorizontalDrag = { _, dragAmount -> cumulativeDrag += dragAmount }
+                            )
+                        }
+                        .pointerInput(settings.hapticsEnabled, detachedActivity is LiveActivity.FlashlightActivity) {
+                            if (detachedActivity is LiveActivity.FlashlightActivity) return@pointerInput
+                            detectVerticalDragGestures(
+                                onDragStart = { verticalDrag = 0f },
+                                onDragEnd = {
+                                    if (verticalDrag < -28f) {
+                                        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCollapse()
+                                    }
+                                    verticalDrag = 0f
+                                },
+                                onVerticalDrag = { _, dragAmount -> verticalDrag += dragAmount }
+                            )
+                        }
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().alpha(cardContentAlpha)) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            AnimatedContent(
+                                targetState = detachedActivity,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "detached_card_switch"
+                            ) { activeCard ->
                                 ExpandedContent(
-                                    activity = activity,
+                                    activity = activeCard,
                                     settings = settings,
                                     uiState = uiState,
                                     bitmapCache = bitmapCache,
@@ -583,133 +946,73 @@ fun DynamicIslandView(
                                     onResetStopwatch = onResetStopwatch,
                                     onToggleTimer = onToggleTimer,
                                     onResetTimer = onResetTimer,
+                                    onSetTorchLevel = onSetTorchLevel,
+                                    onToggleRecordingPause = onToggleRecordingPause,
+                                    onStopRecording = onStopRecording,
+                                    onExitNavigation = onExitNavigation,
                                     onQuickToolClick = onQuickToolClick,
                                     onLaunchApp = onLaunchApp
                                 )
                             }
                         }
-                        else -> {
-                            CutoutAwareCompactRow(
-                                activity = activity,
-                                settings = settings,
-                                safeZones = pillSafeZones,
-                                anchor = anchor,
-                                bitmapCache = bitmapCache,
-                                isAnimating = isAnimating
+                        if (hasMultiActivities && multiDotsExtraDp > 0f) {
+                            MultiActivityPageDots(
+                                activities = uiState.activeActivities,
+                                currentId = detachedActivity.id,
+                                onSelect = onSelectActivity
                             )
                         }
                     }
                 }
-            }
 
-            if (pillMode == IslandMode.MINIMAL && secondary != null && anchor != AnchorMode.RIGHT_EDGE) {
-                SecondaryBubblePill(secondary, settings, bitmapCache, isAnimating, onSwapMinimal)
-            }
-        }
-
-        // True 3-Stage Liquid Droplet Expansion / Collapse Overlay
-        if (showDropletLayer && expandedActivity != null) {
-            val frame = DropletPhysics.computeFrame(
-                progress = dropletAnim.value,
-                isExpanding = mode == IslandMode.EXPANDED,
-                targetExpandedWidthDp = expandedWidthDp,
-                targetExpandedHeightDp = rawExpandedHeightDp,
-                targetExpandedCornerDp = expandedCornerDp,
-                dropDistanceDp = pillHeightDp + 10f
-            )
-
-            // Tapered liquid neck connecting top pill's bottom-center to the detaching droplet
-            if (frame.neckAlpha > 0.02f) {
-                Canvas(
-                    modifier = Modifier
-                        .padding(top = (pillHeightDp - 4f).coerceAtLeast(0f).dp)
-                        .size(width = 48.dp, height = 24.dp)
-                        .alpha(frame.neckAlpha)
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val neckPath = Path().apply {
-                        moveTo(w * 0.14f, 0f)
-                        quadraticTo(w * 0.5f, h * 0.72f, w * 0.30f, h)
-                        lineTo(w * 0.70f, h)
-                        quadraticTo(w * 0.5f, h * 0.72f, w * 0.86f, 0f)
-                        close()
-                    }
-                    drawPath(neckPath, color = Color.Black)
-                }
-            }
-
-            IslandSurface(
-                settings = settings,
-                accentColor = expandedAccentColor,
-                cornerRadius = frame.cornerRadiusDp.dp,
-                hasActiveContent = true,
-                isAnimating = isAnimating,
-                isExpandedCard = true,
-                isMediaCard = expandedActivity is LiveActivity.MediaActivity,
-                isMediaPlaying = (expandedActivity as? LiveActivity.MediaActivity)?.isPlaying ?: true,
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationY = frame.translationYDp.dp.toPx()
-                        scaleX = frame.scale
-                        scaleY = frame.scale
-                    }
-                    .size(width = frame.widthDp.dp, height = frame.heightDp.dp)
-                    .pointerInput(settings.hapticsEnabled) {
-                        detectVerticalDragGestures(
-                            onDragStart = { verticalDrag = 0f },
-                            onDragEnd = {
-                                if (verticalDrag < -28f) {
-                                    if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onCollapse()
-                                }
-                                verticalDrag = 0f
-                            },
-                            onVerticalDrag = { _, dragAmount -> verticalDrag += dragAmount }
+                // Bright luminous rim around detaching liquid orb strictly inside card contour
+                if (isDropletMode && frame.orbRimAlpha > 0.04f) {
+                    Canvas(modifier = Modifier.size(width = cardWidthDp.dp, height = cardHeightDp.dp)) {
+                        val strokePx = 1.9.dp.toPx()
+                        val inset = strokePx / 2f
+                        val cr = CornerRadius((cardCornerDp.dp.toPx() - inset).coerceAtLeast(0f))
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.92f * frame.orbRimAlpha),
+                                    expandedAccentColor.copy(alpha = 0.85f * frame.orbRimAlpha),
+                                    Color.White.copy(alpha = 0.45f * frame.orbRimAlpha)
+                                )
+                            ),
+                            topLeft = Offset(inset, inset),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
+                            cornerRadius = cr,
+                            style = Stroke(width = strokePx)
                         )
                     }
-            ) {
-                Box(modifier = Modifier.fillMaxSize().alpha(frame.contentAlpha)) {
-                    ExpandedContent(
-                        activity = expandedActivity,
-                        settings = settings,
-                        uiState = uiState,
-                        bitmapCache = bitmapCache,
-                        isAnimating = isAnimating,
-                        replyBoxOpen = replyBoxOpen,
-                        onOpenReplyBox = {
-                            replyBoxOpen = true
-                            onInteraction()
-                            onReplyFocusChanged(true)
-                        },
-                        onInteraction = onInteraction,
-                        onCollapse = onCollapse,
-                        onDismiss = onDismiss,
-                        onMediaPlayPause = onMediaPlayPause,
-                        onMediaPrev = onMediaPrev,
-                        onMediaNext = onMediaNext,
-                        onMediaSeek = onMediaSeek,
-                        onOpenMediaApp = onOpenMediaApp,
-                        onOpenAudioOutput = onOpenAudioOutput,
-                        onOpenBatteryInfo = onOpenBatteryInfo,
-                        onOpenNotification = onOpenNotification,
-                        onNotificationAction = onNotificationAction,
-                        onQuickReplySend = { key, txt ->
-                            replyBoxOpen = false
-                            onQuickReplySend(key, txt)
-                        },
-                        onReplyFocusChanged = onReplyFocusChanged,
-                        onAnswerCall = onAnswerCall,
-                        onDeclineCall = onDeclineCall,
-                        onToggleStopwatch = onToggleStopwatch,
-                        onResetStopwatch = onResetStopwatch,
-                        onToggleTimer = onToggleTimer,
-                        onResetTimer = onResetTimer,
-                        onQuickToolClick = onQuickToolClick,
-                        onLaunchApp = onLaunchApp
-                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MultiActivityPageDots(
+    activities: List<LiveActivity>,
+    currentId: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        activities.forEach { act ->
+            val selected = act.id == currentId
+            Box(
+                modifier = Modifier
+                    .size(width = if (selected) 16.dp else 6.dp, height = 5.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.30f))
+                    .clickable { onSelect(act.id) }
+            )
         }
     }
 }
@@ -812,6 +1115,14 @@ private fun CompactLeadingIcon(
         is LiveActivity.CallActivity -> Icon(Icons.Rounded.Call, null, tint = accent, modifier = Modifier.size(16.dp))
         is LiveActivity.BluetoothActivity -> BluetoothConnectBadge(activity.category, activity.batteryLevel, accent, isAnimating, size = 20.dp)
         is LiveActivity.TimerActivity, is LiveActivity.StopwatchActivity -> Icon(Icons.Rounded.Timer, null, tint = accent, modifier = Modifier.size(16.dp))
+        is LiveActivity.FaceIdActivity -> Icon(
+            if (activity.status == FaceIdStatus.UNLOCKED) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+            contentDescription = null,
+            tint = Color(0xFF30D158),
+            modifier = Modifier.size(16.dp)
+        )
+        is LiveActivity.FlashlightActivity -> Icon(Icons.Rounded.FlashlightOn, null, tint = accent, modifier = Modifier.size(16.dp))
+        is LiveActivity.RecordingActivity -> Box(modifier = Modifier.size(9.dp).background(Color(0xFFFF3B30), CircleShape))
         else -> Icon(Icons.Rounded.Notifications, null, tint = accent, modifier = Modifier.size(16.dp))
     }
 }
@@ -830,6 +1141,13 @@ private fun CompactTrailingValue(
         }
         is LiveActivity.TimerActivity -> LiveCountdownText(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning && isAnimating, accent, 10)
         is LiveActivity.StopwatchActivity -> LiveElapsedText(activity.startedAtElapsedMs, activity.accumulatedMs, activity.isRunning && isAnimating, accent, 10)
+        is LiveActivity.RecordingActivity -> LiveElapsedText(activity.startedAtElapsedMs, activity.accumulatedMs, activity.isRecording && !activity.isPaused && isAnimating, Color(0xFFFF453A), 10)
+        is LiveActivity.FlashlightActivity -> Text(if (activity.isOn) "%${activity.brightnessPercent}" else "0%", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        is LiveActivity.FaceIdActivity -> FaceIdCompactScanRing(
+            unlocked = activity.status == FaceIdStatus.UNLOCKED,
+            isAnimating = isAnimating,
+            modifier = Modifier.size(18.dp)
+        )
         else -> Box(modifier = Modifier.size(7.dp).background(accent, CircleShape))
     }
 }
@@ -961,13 +1279,27 @@ private fun CompactContent(
             is LiveActivity.FlashlightActivity -> {
                 Icon(Icons.Rounded.FlashlightOn, null, tint = accent, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (activity.isOn) "Fener Açık" else "Fener Kapalı", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (activity.isOn) "Fener · %${activity.brightnessPercent}" else "Fener Kapalı",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             is LiveActivity.RecordingActivity -> {
-                Icon(Icons.Rounded.Mic, null, tint = accent, modifier = Modifier.size(17.dp))
+                Box(modifier = Modifier.size(8.dp).background(Color(0xFFFF3B30), CircleShape))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(activity.label, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                LiveElapsedText(activity.startedAtElapsedMs, 0L, activity.isRecording && isAnimating, accent, 11)
+                Text(
+                    activity.label,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                LiveElapsedText(activity.startedAtElapsedMs, activity.accumulatedMs, activity.isRecording && !activity.isPaused && isAnimating, Color(0xFFFF453A), 11)
             }
             is LiveActivity.LiveScoreActivity -> {
                 Icon(Icons.Rounded.SportsSoccer, null, tint = accent, modifier = Modifier.size(16.dp))
@@ -983,13 +1315,16 @@ private fun CompactContent(
             }
             is LiveActivity.FaceIdActivity -> {
                 Icon(
-                    if (activity.status == FaceIdStatus.UNLOCKED) Icons.Rounded.CheckCircle else Icons.Rounded.Face,
-                    null, tint = accent, modifier = Modifier.size(18.dp)
+                    if (activity.status == FaceIdStatus.UNLOCKED) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = Color(0xFF30D158),
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    if (activity.status == FaceIdStatus.UNLOCKED) "Kilit Açıldı" else "Yüz Tanıma",
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                Spacer(modifier = Modifier.width(8.dp))
+                FaceIdCompactScanRing(
+                    unlocked = activity.status == FaceIdStatus.UNLOCKED,
+                    isAnimating = isAnimating,
+                    modifier = Modifier.size(19.dp)
                 )
             }
             is LiveActivity.QuickDockActivity -> {
@@ -1052,6 +1387,10 @@ private fun ExpandedContent(
     onResetStopwatch: () -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
+    onSetTorchLevel: (Int) -> Unit,
+    onToggleRecordingPause: () -> Unit,
+    onStopRecording: () -> Unit,
+    onExitNavigation: () -> Unit,
     onQuickToolClick: (QuickToolType) -> Unit,
     onLaunchApp: (String) -> Unit
 ) {
@@ -1113,39 +1452,19 @@ private fun ExpandedContent(
             Spacer(modifier = Modifier.width(12.dp))
             Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        is LiveActivity.FlashlightActivity -> Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.size(46.dp).background(accent.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.FlashlightOn, null, tint = accent, modifier = Modifier.size(26.dp))
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("El Feneri", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (activity.isOn) "Açık · Kapatmak için dokunun" else "Kapalı", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-            }
-            IconButton(
-                onClick = { onQuickToolClick(QuickToolType.FLASHLIGHT) },
-                modifier = Modifier.size(40.dp).background(accent, CircleShape)
-            ) {
-                Icon(Icons.Rounded.Close, null, tint = Color.Black)
-            }
-        }
-        is LiveActivity.RecordingActivity -> Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.size(46.dp).background(accent.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Mic, null, tint = accent, modifier = Modifier.size(24.dp))
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(activity.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                LiveElapsedText(activity.startedAtElapsedMs, 0L, activity.isRecording && isAnimating, accent, 20)
-            }
-            AudioVisualizer(activity.isRecording && isAnimating, accent, 5, Modifier.size(34.dp, 24.dp))
-        }
+        is LiveActivity.FlashlightActivity -> ExpandedFlashlightVolumetricCard(
+            activity = activity,
+            hapticsEnabled = settings.hapticsEnabled,
+            onSetTorchLevel = onSetTorchLevel,
+            onInteraction = onInteraction,
+            onDismiss = { onDismiss(activity.id) }
+        )
+        is LiveActivity.RecordingActivity -> ExpandedRecordingView(
+            activity = activity,
+            isAnimating = isAnimating,
+            onTogglePause = onToggleRecordingPause,
+            onStop = onStopRecording
+        )
         is LiveActivity.LiveScoreActivity -> Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1166,21 +1485,185 @@ private fun ExpandedContent(
                 Text("CANLI", color = Color(0xFFFF453A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
-        is LiveActivity.NavigationActivity -> Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+        is LiveActivity.NavigationActivity -> ExpandedNavigationView(
+            activity = activity,
+            accent = accent,
+            onExitNavigation = onExitNavigation
+        )
+        is LiveActivity.FaceIdActivity -> ExpandedFaceIdView(activity, isAnimating)
+    }
+}
+
+@Composable
+private fun ExpandedRecordingView(
+    activity: LiveActivity.RecordingActivity,
+    isAnimating: Boolean,
+    onTogglePause: () -> Unit,
+    onStop: () -> Unit
+) {
+    val red = Color(0xFFFF3B30)
+    val running = activity.isRecording && !activity.isPaused
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(if (running) red else Color(0xFFFF9F0A))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = activity.label,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            LiveElapsedText(
+                startedAtElapsedMs = activity.startedAtElapsedMs,
+                baseMs = activity.accumulatedMs,
+                isRunning = running && isAnimating,
+                color = if (running) Color(0xFFFF453A) else Color(0xFFFF9F0A),
+                fontSizeSp = 16
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(48.dp).background(accent.copy(alpha = 0.2f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Icon(navIcon(activity.direction), null, tint = accent, modifier = Modifier.size(30.dp))
-            }
+            AudioVisualizer(
+                isPlaying = running && isAnimating,
+                accentColor = red,
+                barCount = 14,
+                modifier = Modifier.weight(1f).height(34.dp)
+            )
             Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(activity.distanceText, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(activity.maneuverText, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .clickable { onTogglePause() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (running) "Duraklat" else "Devam et",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
             }
-            Text(activity.etaText, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(red)
+                    .clickable { onStop() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Stop,
+                    contentDescription = "Durdur",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
-        is LiveActivity.FaceIdActivity -> ExpandedFaceIdView(activity, isAnimating)
+    }
+}
+
+@Composable
+private fun ExpandedNavigationView(
+    activity: LiveActivity.NavigationActivity,
+    accent: Color,
+    onExitNavigation: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0A84FF), Color(0xFF0055D4)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = navIcon(activity.direction),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activity.distanceText,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = activity.roadName,
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Text(
+            text = "${activity.etaText} • ${activity.remainingDistanceText} • Varış ${activity.arrivalTimeText}",
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFFFF453A).copy(alpha = 0.22f))
+                .border(0.8.dp, Color(0xFFFF453A).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                .clickable { onExitNavigation() }
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Navigasyondan çık",
+                color = Color(0xFFFF6961),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -1524,6 +2007,7 @@ private fun ExpandedChargingView(
     isAnimating: Boolean,
     onOpenBatteryInfo: () -> Unit
 ) {
+    val trLocale = remember { Locale("tr", "TR") }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1545,19 +2029,8 @@ private fun ExpandedChargingView(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Bolt, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text("%${activity.level}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    activity.estimatedWatts?.let { watts ->
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(accent.copy(alpha = 0.24f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text("${watts}W", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 val subtitleText = when {
@@ -1576,30 +2049,45 @@ private fun ExpandedChargingView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (showDetails && (activity.estimatedWatts != null || activity.voltageMv != null || activity.temperatureTenthsC != null || activity.currentMa != null)) {
-                    val details = buildList {
-                        activity.estimatedWatts?.let { add("${it}W") }
-                        activity.voltageMv?.let { add("%.2fV".format(it / 1000f)) }
-                        activity.temperatureTenthsC?.let { add("%.1f°C".format(it / 10f)) }
-                        activity.currentMa?.let { add("${it}mA") }
-                    }.joinToString(" · ")
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        details,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            }
+
+            if (showDetails && (activity.estimatedWatts != null || activity.voltageMv != null || activity.temperatureTenthsC != null)) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(end = 10.dp)
+                ) {
+                    val topLine = buildList {
+                        activity.estimatedWatts?.let { add("%.1f W".format(trLocale, it.toFloat())) }
+                        activity.voltageMv?.let { add("%.1f V".format(trLocale, it / 1000f)) }
+                    }.joinToString(" • ")
+                    if (topLine.isNotEmpty()) {
+                        Text(
+                            text = topLine,
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    activity.temperatureTenthsC?.let { temp ->
+                        Text(
+                            text = "%.1f °C".format(trLocale, temp / 10f),
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .background(Color.White.copy(alpha = 0.12f), CircleShape),
+                    .background(Color.White.copy(alpha = 0.14f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = "Pil detayları", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "Pil detayları", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -1702,19 +2190,19 @@ private fun ExpandedFaceIdView(
     isAnimating: Boolean
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize().padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         AnimatedFaceIdGraphic(
             status = activity.status,
             isAnimating = isAnimating,
-            modifier = Modifier.size(92.dp)
+            modifier = Modifier.size(104.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             if (activity.status == FaceIdStatus.UNLOCKED) "Face ID" else "Taranıyor...",
-            color = Color.White.copy(alpha = 0.82f),
+            color = Color(0xFF30D158).copy(alpha = 0.92f),
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
@@ -1753,17 +2241,130 @@ private fun ExpandedTimerView(
     onToggle: () -> Unit,
     onReset: () -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(activity.label, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-            LiveCountdownText(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning && isAnimating, accent, 28)
+    val orange = Color(0xFFFF9F0A)
+    var remainingMs by remember(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning) {
+        mutableLongStateOf(
+            if (activity.isRunning) (activity.endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            else activity.remainingMsWhenPaused.coerceAtLeast(0L)
+        )
+    }
+    LaunchedEffect(activity.endAtElapsedMs, activity.remainingMsWhenPaused, activity.isRunning, isAnimating) {
+        while (activity.isRunning && isAnimating) {
+            remainingMs = (activity.endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            delay(500L)
         }
-        IconButton(onClick = onToggle, modifier = Modifier.size(44.dp).background(accent.copy(alpha = 0.25f), CircleShape)) {
-            Icon(if (activity.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Pause/Resume", tint = accent)
+    }
+    val progress = (remainingMs.toFloat() / activity.totalDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .background(orange.copy(alpha = 0.22f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = orange, modifier = Modifier.size(18.dp))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = activity.label,
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = formatDuration(remainingMs),
+                color = orange,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1
+            )
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        IconButton(onClick = onReset, modifier = Modifier.size(44.dp).background(Color.White.copy(alpha = 0.14f), CircleShape)) {
-            Icon(Icons.Rounded.Close, "Stop", tint = Color.White)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(orange.copy(alpha = 0.24f))
+                    .border(0.8.dp, orange.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                    .clickable { onToggle() }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (activity.isRunning) "Duraklat" else "Devam",
+                    color = orange,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .clickable { onReset() }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "İptal",
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Glowing orange progress bar
+        Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+            val h = size.height
+            val trackH = 4.dp.toPx()
+            val topY = (h - trackH) / 2f
+            val cr = CornerRadius(trackH / 2f, trackH / 2f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(0f, topY),
+                size = Size(size.width, trackH),
+                cornerRadius = cr
+            )
+            val fillW = (size.width * progress).coerceAtLeast(if (progress > 0f) trackH else 0f)
+            if (fillW > 0f) {
+                // Soft glowing aura strictly within Canvas height
+                drawRoundRect(
+                    color = orange.copy(alpha = 0.35f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(fillW, h),
+                    cornerRadius = CornerRadius(h / 2f, h / 2f)
+                )
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(orange, Color(0xFFFFD60A))),
+                    topLeft = Offset(0f, topY),
+                    size = Size(fillW, trackH),
+                    cornerRadius = cr
+                )
+            }
         }
     }
 }

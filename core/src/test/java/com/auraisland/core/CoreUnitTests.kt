@@ -299,7 +299,7 @@ class CoreUnitTests {
                     assertTrue("Center right out of bounds ($b) on $screenW wide=$wide mode=$mode", b.rightDp <= screenW - 4f)
                 }
                 val faceBounds = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.EXPANDED, faceId, settings, screenW)
-                assertEquals(150f, faceBounds.widthDp, 0.01f)
+                assertEquals(156f, faceBounds.widthDp, 0.01f)
                 assertEquals(screenW / 2f, (faceBounds.leftDp + faceBounds.rightDp) / 2f, 0.5f)
             }
         }
@@ -471,5 +471,145 @@ class CoreUnitTests {
         assertEquals(PillThemeStyle.BLACK, eco.pillTheme)
         assertFalse(eco.blurEnabled)
         assertEquals(com.auraisland.core.model.IdleDisplayMode.HIDDEN, eco.idleDisplayMode)
+    }
+
+    @Test
+    fun v30_expansionLayoutsAndLegacyStandardFallback() {
+        val layouts = com.auraisland.core.model.ExpansionLayoutStyle.entries
+        assertEquals(4, layouts.size)
+        assertTrue(layouts.contains(com.auraisland.core.model.ExpansionLayoutStyle.DROPLET))
+        assertTrue(layouts.contains(com.auraisland.core.model.ExpansionLayoutStyle.SATELLITE))
+        assertTrue(layouts.contains(com.auraisland.core.model.ExpansionLayoutStyle.SPLIT))
+        assertTrue(layouts.contains(com.auraisland.core.model.ExpansionLayoutStyle.CLASSIC))
+
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
+        val legacyJson = """{"expansionLayoutStyle":"STANDARD"}"""
+        val decoded = json.decodeFromString<AuraSettings>(legacyJson)
+        assertEquals(com.auraisland.core.model.ExpansionLayoutStyle.DROPLET, decoded.expansionLayoutStyle)
+    }
+
+    @Test
+    fun v30_dropletPhysicsOrbRimAlphaProgression() {
+        val detach = com.auraisland.core.animation.DropletPhysics.computeFrame(0.16f, true, 348f, 198f, 34f, 46f)
+        val mid = com.auraisland.core.animation.DropletPhysics.computeFrame(0.52f, true, 348f, 198f, 34f, 46f)
+        val settled = com.auraisland.core.animation.DropletPhysics.computeFrame(1.0f, true, 348f, 198f, 34f, 46f)
+
+        assertTrue("Detaching droplet orb must have strong bright rim", detach.orbRimAlpha > 0.7f)
+        assertTrue("Falling droplet rim must fade smoothly while growing", mid.orbRimAlpha < detach.orbRimAlpha && mid.orbRimAlpha > settled.orbRimAlpha)
+        assertEquals(0f, settled.orbRimAlpha, 0.01f)
+    }
+
+    @Test
+    fun v30_stateEngineCyclesMultiCardsAndManagesRecordingAndNavigation() = runTest {
+        val engine = IslandStateEngine(this)
+        val call = LiveActivity.CallActivity(
+            id = "call_1",
+            key = "call_1",
+            callerName = "Ali",
+            subtitle = "Arama",
+            isIncoming = true,
+            startedAtElapsedMs = 0L
+        )
+        val recording = LiveActivity.RecordingActivity(
+            label = "Ekran kaydı",
+            startedAtElapsedMs = 1_000L,
+            isRecording = true,
+            isPaused = false
+        )
+        val nav = LiveActivity.NavigationActivity(
+            roadName = "Atatürk Caddesi",
+            distanceText = "350 m",
+            etaText = "12 dk"
+        )
+        engine.postMultiActivityBundle(listOf(call, recording, nav))
+        engine.expand()
+        assertEquals(3, engine.uiState.value.activeActivities.size)
+        val firstId = engine.uiState.value.primaryActivity?.id
+        assertEquals("call_1", firstId)
+
+        engine.cycleActivity(1)
+        assertEquals("recording", engine.uiState.value.primaryActivity?.id)
+
+        engine.cycleActivity(1)
+        assertEquals("navigation", engine.uiState.value.primaryActivity?.id)
+
+        engine.cycleActivity(1)
+        assertEquals("call_1", engine.uiState.value.primaryActivity?.id)
+
+        engine.cycleActivity(-1)
+        assertEquals("navigation", engine.uiState.value.primaryActivity?.id)
+
+        // Pause & resume recording
+        engine.toggleRecordingPause(elapsedNowMs = 11_000L)
+        val pausedRec = engine.getActivity("recording") as LiveActivity.RecordingActivity
+        assertTrue(pausedRec.isPaused)
+        assertEquals(10_000L, pausedRec.accumulatedMs)
+
+        engine.toggleRecordingPause(elapsedNowMs = 20_000L)
+        val resumedRec = engine.getActivity("recording") as LiveActivity.RecordingActivity
+        assertFalse(resumedRec.isPaused)
+        assertEquals(20_000L, resumedRec.startedAtElapsedMs)
+
+        // Exit navigation
+        engine.exitNavigation()
+        assertNull(engine.getActivity("navigation"))
+        assertEquals(2, engine.uiState.value.activeActivities.size)
+
+        // Stop recording
+        engine.stopRecording()
+        assertNull(engine.getActivity("recording"))
+        assertEquals(1, engine.uiState.value.activeActivities.size)
+    }
+
+    @Test
+    fun v30_flashlightStrengthMathAnd5LevelTorchState() = runTest {
+        assertEquals(0, com.auraisland.core.hardware.FlashlightStrengthMath.levelToPercent(0))
+        assertEquals(20, com.auraisland.core.hardware.FlashlightStrengthMath.levelToPercent(1))
+        assertEquals(60, com.auraisland.core.hardware.FlashlightStrengthMath.levelToPercent(3))
+        assertEquals(100, com.auraisland.core.hardware.FlashlightStrengthMath.levelToPercent(5))
+
+        assertEquals(1, com.auraisland.core.hardware.FlashlightStrengthMath.levelToHardwareStrength(1, 5))
+        assertEquals(3, com.auraisland.core.hardware.FlashlightStrengthMath.levelToHardwareStrength(3, 5))
+        assertEquals(5, com.auraisland.core.hardware.FlashlightStrengthMath.levelToHardwareStrength(5, 5))
+        assertEquals(6, com.auraisland.core.hardware.FlashlightStrengthMath.levelToHardwareStrength(3, 10))
+        assertEquals(1, com.auraisland.core.hardware.FlashlightStrengthMath.levelToHardwareStrength(4, 1))
+
+        val engine = IslandStateEngine(this)
+        engine.setTorchState(on = true, level = 4, supportsVariableStrength = true)
+        assertTrue(engine.uiState.value.isTorchOn)
+        assertEquals(4, engine.uiState.value.torchLevel)
+        val torchAct = engine.getActivity("flashlight") as LiveActivity.FlashlightActivity
+        assertEquals(80, torchAct.brightnessPercent)
+
+        engine.setTorchState(on = false, level = 0, supportsVariableStrength = true)
+        assertFalse(engine.uiState.value.isTorchOn)
+        assertNull(engine.getActivity("flashlight"))
+    }
+
+    @Test
+    fun v30_activeModulesCountFaceIdStyleAndNoCutoutGeometry() {
+        val defaults = AuraSettings()
+        assertEquals(11, defaults.activeModulesCount())
+        assertEquals(11, AuraSettings.TOTAL_MODULES_COUNT)
+        assertEquals(com.auraisland.core.model.FaceIdDisplayStyle.LARGE_CARD, defaults.faceIdDisplayStyle)
+
+        val reduced = defaults.copy(enableRecording = false, enableNavigation = false, faceIdDisplayStyle = com.auraisland.core.model.FaceIdDisplayStyle.PILL)
+        assertEquals(9, reduced.activeModulesCount())
+        assertEquals(com.auraisland.core.model.FaceIdDisplayStyle.PILL, reduced.faceIdDisplayStyle)
+
+        // no_cutout must have zero dead zone
+        val noCutout = defaults.copy(selectedPresetId = "no_cutout", cutoutPlacementMode = com.auraisland.core.model.CutoutPlacementMode.OVER_CUTOUT)
+        val safe = com.auraisland.core.layout.IslandLayoutMath.computeCutoutSafeZones(100f, 220f, 0f, 36f, noCutout, 360f)
+        assertFalse(safe.intersectsCutout)
+
+        // computeCutoutRectDp valid for CENTER and LEFT_EDGE
+        val centerRect = com.auraisland.core.layout.IslandLayoutMath.computeCutoutRectDp(defaults, 360f)
+        assertTrue(centerRect.widthDp >= 12f && centerRect.heightDp >= 12f)
+        assertEquals(180f, (centerRect.leftDp + centerRect.rightDp) / 2f, 0.5f)
+
+        val leftSettings = defaults.copy(detectedAnchor = com.auraisland.core.model.AnchorMode.LEFT_EDGE, cutoutEdgeMarginDp = 10f, cutoutWidthDp = 56f)
+        val leftRect = com.auraisland.core.layout.IslandLayoutMath.computeCutoutRectDp(leftSettings, 360f)
+        assertEquals(10f, leftRect.leftDp, 0.1f)
+        assertEquals(66f, leftRect.rightDp, 0.1f)
     }
 }

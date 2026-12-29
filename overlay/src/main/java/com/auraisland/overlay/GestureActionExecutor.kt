@@ -6,7 +6,9 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.os.Build
 import android.provider.MediaStore
+import com.auraisland.core.hardware.FlashlightStrengthMath
 import com.auraisland.core.model.GestureAction
 import com.auraisland.core.model.RingerState
 import com.auraisland.core.state.IslandStateEngine
@@ -28,6 +30,8 @@ class GestureActionExecutor(
 
     private var cachedTorchCameraId: String? = null
     private var torchEnabled: Boolean = false
+    private var currentTorchLevel: Int = 0
+    private var lastActiveTorchLevel: Int = 3
 
     // Optional hooks supplied by AccessibilityService when active
     var onTakeScreenshot: (() -> Boolean)? = null
@@ -53,19 +57,64 @@ class GestureActionExecutor(
         }
     }
 
-    fun toggleFlashlight(): Boolean {
-        val manager = cameraManager ?: return false
+    fun maxTorchStrengthLevel(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return 1
+        val manager = cameraManager ?: return 1
         return try {
             val camId = cachedTorchCameraId ?: findTorchCameraId(manager).also { cachedTorchCameraId = it }
-                ?: return false
-            val next = !torchEnabled
-            manager.setTorchMode(camId, next)
-            torchEnabled = next
-            stateEngine.setTorchOn(next)
-            true
+                ?: return 1
+            manager.getCameraCharacteristics(camId)
+                .get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL)
+                ?.coerceAtLeast(1) ?: 1
         } catch (_: Throwable) {
-            false
+            1
         }
+    }
+
+    fun supportsVariableTorchStrength(): Boolean = maxTorchStrengthLevel() > 1
+
+    fun setTorchLevel(level: Int): Boolean {
+        val clamped = level.coerceIn(0, FlashlightStrengthMath.MAX_USER_STEPS)
+        val maxHw = maxTorchStrengthLevel()
+        val supportsVar = maxHw > 1
+        var hardwareOk = false
+
+        val manager = cameraManager
+        if (manager != null) {
+            try {
+                val camId = cachedTorchCameraId ?: findTorchCameraId(manager).also { cachedTorchCameraId = it }
+                if (camId != null) {
+                    if (clamped == 0) {
+                        manager.setTorchMode(camId, false)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && supportsVar) {
+                        val hwLevel = FlashlightStrengthMath.levelToHardwareStrength(clamped, maxHw)
+                        manager.turnOnTorchWithStrengthLevel(camId, hwLevel)
+                    } else {
+                        manager.setTorchMode(camId, true)
+                    }
+                    hardwareOk = true
+                }
+            } catch (_: Throwable) {
+                hardwareOk = false
+            }
+        }
+
+        torchEnabled = clamped > 0
+        currentTorchLevel = clamped
+        if (clamped > 0) {
+            lastActiveTorchLevel = clamped
+        }
+        stateEngine.setTorchState(
+            on = clamped > 0,
+            level = clamped,
+            supportsVariableStrength = supportsVar
+        )
+        return hardwareOk
+    }
+
+    fun toggleFlashlight(): Boolean {
+        val target = if (torchEnabled) 0 else lastActiveTorchLevel.coerceIn(1, FlashlightStrengthMath.MAX_USER_STEPS)
+        return setTorchLevel(target)
     }
 
     fun openCamera(): Boolean {

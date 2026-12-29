@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.auraisland.core.model.AppLanguage
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.ChargingAnimationStyle
+import com.auraisland.core.model.FaceIdDisplayStyle
 import com.auraisland.core.model.QuickToolType
 import com.auraisland.overlay.ui.ChargingIndicatorCanvas
 import com.auraisland.ui.components.CupertinoDivider
@@ -70,10 +71,11 @@ import com.auraisland.ui.theme.CupertinoTheme
 @Composable
 fun ModulesTabScreen(
     settings: AuraSettings,
-    appVersionName: String = "2.2.0",
+    appVersionName: String = "3.0.0",
     isTurkish: Boolean,
     bluetoothPermissionGranted: Boolean,
     onOpenSearch: () -> Unit,
+    onOpenAllModules: () -> Unit = {},
     onUpdate: ((AuraSettings) -> AuraSettings) -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
@@ -99,6 +101,8 @@ fun ModulesTabScreen(
         }
     }
 
+    val activeModules = settings.activeModulesCount()
+
     CupertinoScaffold(
         title = if (isTurkish) "Modüller" else "Modules",
         subtitle = if (isTurkish) "Müzik, şarj, Face ID, kulaklık & bildirimler" else "Media, charging, Face ID, headphones & alerts",
@@ -109,11 +113,13 @@ fun ModulesTabScreen(
         }
     ) {
         CupertinoGroupedSection(header = if (isTurkish) "Aktif Modüller" else "Active Modules") {
-            CupertinoSwitchRow(
-                title = if (isTurkish) "Tüm Modüller" else "All Modules",
-                checked = settings.enableAllModules,
-                onCheckedChange = { on -> onUpdate { it.copy(enableAllModules = on, enableMedia = on, enableCharging = on, enableNotifications = on, enableDock = on, enableFlashlightModule = on, enableFaceId = on) } },
-                icon = Icons.Rounded.Widgets, iconColor = c.indigo
+            CupertinoSettingRow(
+                title = if (isTurkish) "Tüm modüller ($activeModules/${AuraSettings.TOTAL_MODULES_COUNT})" else "All modules ($activeModules/${AuraSettings.TOTAL_MODULES_COUNT})",
+                subtitle = if (isTurkish) "11 modülün tamamını ayrı ayrı açıp kapatın" else "Manage all 11 modules individually",
+                valueText = "$activeModules/${AuraSettings.TOTAL_MODULES_COUNT}",
+                icon = Icons.Rounded.Widgets,
+                iconColor = c.indigo,
+                onClick = onOpenAllModules
             )
             CupertinoDivider()
             CupertinoSwitchRow(
@@ -131,18 +137,10 @@ fun ModulesTabScreen(
             )
             CupertinoDivider()
             CupertinoSwitchRow(
-                title = if (isTurkish) "Fener" else "Flashlight",
+                title = if (isTurkish) "5 Kademeli Fener" else "5-Level Flashlight",
                 checked = settings.enableFlashlightModule,
                 onCheckedChange = { on -> onUpdate { it.copy(enableFlashlightModule = on) } },
                 icon = Icons.Rounded.FlashlightOn, iconColor = c.orange
-            )
-            CupertinoDivider()
-            CupertinoSwitchRow(
-                title = if (isTurkish) "Yüz Tanıma (Face ID) Kartı" else "Face ID Card",
-                subtitle = if (isTurkish) "Kilit açılırken animasyonlu yeşil Face ID kartını göster" else "Show animated green Face ID card on unlock",
-                checked = settings.enableFaceId,
-                onCheckedChange = { on -> onUpdate { it.copy(enableFaceId = on) } },
-                icon = Icons.Rounded.Face, iconColor = c.teal
             )
             CupertinoDivider()
             CupertinoSwitchRow(
@@ -151,6 +149,36 @@ fun ModulesTabScreen(
                 onCheckedChange = { on -> onUpdate { it.copy(enableNotifications = on) } },
                 icon = Icons.Rounded.Notifications, iconColor = c.red
             )
+        }
+
+        CupertinoGroupedSection(
+            header = if (isTurkish) "Yüz Tanıma Animasyonu" else "Face ID Animation",
+            footer = if (isTurkish) {
+                "Hap: Solda kilit, sağda yeşil tarama halkası (kilit ekranındaki saati kapatmaz) · Büyük kart: Dönen 3D yeşil küre → gülen Face ID."
+            } else {
+                "Pill: Lock icon + green scan ring (keeps lock clock clear) · Large Card: 3D green wireframe globe → smiling Face ID."
+            }
+        ) {
+            CupertinoSwitchRow(
+                title = if (isTurkish) "Yüz Tanıma (Face ID)" else "Face ID Module",
+                checked = settings.enableFaceId,
+                onCheckedChange = { on -> onUpdate { it.copy(enableFaceId = on) } },
+                icon = Icons.Rounded.Face, iconColor = c.teal
+            )
+            CupertinoDivider(startIndentDp = 16)
+            Column(modifier = Modifier.padding(12.dp)) {
+                CupertinoSegmentedControl(
+                    items = FaceIdDisplayStyle.entries,
+                    selectedItem = settings.faceIdDisplayStyle,
+                    labelProvider = {
+                        when (it) {
+                            FaceIdDisplayStyle.PILL -> if (isTurkish) "Hap" else "Pill"
+                            FaceIdDisplayStyle.LARGE_CARD -> if (isTurkish) "Büyük kart" else "Large card"
+                        }
+                    },
+                    onItemSelected = { style -> onUpdate { it.copy(faceIdDisplayStyle = style) } }
+                )
+            }
         }
 
         CupertinoGroupedSection(header = if (isTurkish) "Müzik" else "Media") {

@@ -68,4 +68,13 @@ class DevicePresetRepositoryTest {
         val fallback = repo.matchCurrentDevice("UnknownVendor", "MysteryPhone X")
         assertEquals("generic_center_hole", fallback.id)
     }
+
+    @Test
+    fun devicePresetsJson_containsNoCutoutPresetWithCutoutTypeNone() {
+        val repo = loadRepo()
+        val noCutout = repo.getAllPresets().firstOrNull { it.id == "no_cutout" }
+        assertTrue("no_cutout preset must exist", noCutout != null)
+        assertEquals(CutoutType.NONE, noCutout?.cutoutType)
+        assertEquals(AnchorMode.CENTER, noCutout?.anchorMode)
+    }
 }

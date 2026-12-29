@@ -77,18 +77,22 @@ class SystemEventReceiver(
             Intent.ACTION_SCREEN_ON -> {
                 stateEngine.setScreenOn(true)
                 if (settings.showOnLockScreen && settings.enableFaceId && settings.enableAllModules) {
+                    val expand = settings.faceIdDisplayStyle == com.auraisland.core.model.FaceIdDisplayStyle.LARGE_CARD
                     stateEngine.postActivity(
                         LiveActivity.FaceIdActivity(status = FaceIdStatus.SCANNING),
-                        autoDismissAfterMs = 2_000L
+                        autoDismissAfterMs = 2_000L,
+                        autoExpand = expand
                     )
                 }
             }
             Intent.ACTION_USER_PRESENT -> {
                 stateEngine.setLocked(false, settings.showOnLockScreen)
                 if (settings.showOnLockScreen && settings.enableFaceId && settings.enableAllModules) {
+                    val expand = settings.faceIdDisplayStyle == com.auraisland.core.model.FaceIdDisplayStyle.LARGE_CARD
                     stateEngine.postActivity(
                         LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED),
-                        autoDismissAfterMs = 1_600L
+                        autoDismissAfterMs = 1_800L,
+                        autoExpand = expand
                     )
                 }
             }

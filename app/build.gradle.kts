@@ -6,13 +6,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appMajor = 2
-val appMinor = 2
+val appMajor = 3
+val appMinor = 0
 val appPatch = 0
 val appVersionName = "$appMajor.$appMinor.$appPatch"
-// Monotonic semantic versionCode: M*10000 + m*100 + p (v2.2.0 -> 20200 > previous v2.1.2 = 20102)
+// Monotonic semantic versionCode: M*10000 + m*100 + p (v3.0.0 -> 30000 > previous v2.2.0 = 20200)
 val appVersionCode = appMajor * 10_000 + appMinor * 100 + appPatch
-val minAllowedVersionCode = 20103 // strictly greater than v2.1.2 (versionCode = 20102)
+val minAllowedVersionCode = 20201 // strictly greater than v2.2.0 (versionCode = 20200)
 require(appVersionCode >= minAllowedVersionCode) {
     "versionCode ($appVersionCode) must be strictly greater than previous release (${minAllowedVersionCode - 1})!"
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.auraisland.core.model.AnchorMode
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.core.model.BluetoothDeviceCategory
+import com.auraisland.core.model.ExpansionLayoutStyle
 import com.auraisland.core.model.FaceIdStatus
 import com.auraisland.core.model.HeadphoneBrand
 import com.auraisland.core.model.IslandMode
@@ -72,28 +74,34 @@ object DemoActivityFactory {
                 dominantColorArgb = 0xFF1DB954
             )
             PreviewDemoMode.DOCK -> LiveActivity.QuickDockActivity()
-            PreviewDemoMode.FLASHLIGHT -> LiveActivity.FlashlightActivity(isOn = true)
+            PreviewDemoMode.FLASHLIGHT -> LiveActivity.FlashlightActivity(
+                isOn = true,
+                level = 3,
+                supportsVariableStrength = true
+            )
             PreviewDemoMode.CHARGING -> LiveActivity.ChargingActivity(
                 level = 76,
                 isCharging = true,
                 isFastCharging = true,
-                estimatedWatts = 45,
-                voltageMv = 9_120,
-                temperatureTenthsC = 328,
-                currentMa = 4_930,
+                estimatedWatts = 24,
+                voltageMv = 4_100,
+                temperatureTenthsC = 315,
+                currentMa = 5_850,
                 estimatedChargeTimeMinutes = 45,
                 animationStyle = settings.chargingAnimationStyle
             )
             PreviewDemoMode.RECORDING -> LiveActivity.RecordingActivity(
-                label = "Ses Kaydı",
-                startedAtElapsedMs = now - 38_000L,
-                isRecording = true
+                label = "Ekran kaydı",
+                startedAtElapsedMs = now - 36_000L,
+                accumulatedMs = 0L,
+                isRecording = true,
+                isPaused = false
             )
             PreviewDemoMode.TIMER -> LiveActivity.TimerActivity(
-                label = "Kahve",
-                endAtElapsedMs = now + 245_000L,
+                label = "Zamanlayıcı",
+                endAtElapsedMs = now + 251_000L,
                 totalDurationMs = 300_000L,
-                remainingMsWhenPaused = 245_000L,
+                remainingMsWhenPaused = 251_000L,
                 isRunning = true
             )
             PreviewDemoMode.LIVE_SCORE -> LiveActivity.LiveScoreActivity(
@@ -105,9 +113,12 @@ object DemoActivityFactory {
                 league = "Süper Lig"
             )
             PreviewDemoMode.NAVIGATION -> LiveActivity.NavigationActivity(
-                maneuverText = "Bağdat Cd. yönüne sağa dön",
+                roadName = "Atatürk Caddesi",
+                maneuverText = "Sağa dön",
                 distanceText = "350 m",
                 etaText = "12 dk",
+                remainingDistanceText = "4,2 km",
+                arrivalTimeText = "23:58",
                 direction = NavDirection.RIGHT
             )
             PreviewDemoMode.NOTIFICATION -> LiveActivity.NotificationActivity(
@@ -144,10 +155,10 @@ object DemoActivityFactory {
                 caseBattery = 40
             )
             PreviewDemoMode.OVER_EAR -> LiveActivity.BluetoothActivity(
-                deviceName = "Sony WH-1000XM5",
-                batteryLevel = 85,
+                deviceName = "JBL Tune 570BT",
+                batteryLevel = 74,
                 isConnected = true,
-                brand = HeadphoneBrand.SONY,
+                brand = HeadphoneBrand.JBL,
                 category = BluetoothDeviceCategory.OVER_EAR_HEADPHONES
             )
             PreviewDemoMode.CAR -> LiveActivity.BluetoothActivity(
@@ -169,7 +180,7 @@ object DemoActivityFactory {
                 canAnswer = true,
                 canDecline = true
             )
-            PreviewDemoMode.FACE_ID -> LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED)
+            PreviewDemoMode.FACE_ID -> LiveActivity.FaceIdActivity(status = FaceIdStatus.SCANNING)
         }
     }
 }
@@ -187,6 +198,9 @@ fun IslandPreviewWidget(
 ) {
     var selectedDemo by remember { mutableStateOf(initialDemo) }
     var expanded by remember { mutableStateOf(false) }
+    var previewTorchLevel by remember { mutableIntStateOf(3) }
+    var previewRecordingPaused by remember { mutableStateOf(false) }
+    var previewFaceUnlocked by remember { mutableStateOf(false) }
 
     val anchor = settings.resolvedAnchor()
     val alignment = when {
@@ -196,11 +210,20 @@ fun IslandPreviewWidget(
         else -> Alignment.TopCenter
     }
 
-    val demoState = remember(selectedDemo, expanded, settings.chargingAnimationStyle) {
-        val activity = DemoActivityFactory.build(selectedDemo, settings)
+    val demoState = remember(selectedDemo, expanded, settings.chargingAnimationStyle, previewTorchLevel, previewRecordingPaused, previewFaceUnlocked) {
+        val baseActivity = DemoActivityFactory.build(selectedDemo, settings)
+        val activity = when (baseActivity) {
+            is LiveActivity.FlashlightActivity -> baseActivity.copy(isOn = previewTorchLevel > 0, level = previewTorchLevel)
+            is LiveActivity.RecordingActivity -> baseActivity.copy(isPaused = previewRecordingPaused)
+            is LiveActivity.FaceIdActivity -> baseActivity.copy(status = if (previewFaceUnlocked) FaceIdStatus.UNLOCKED else FaceIdStatus.SCANNING)
+            else -> baseActivity
+        }
         IslandUiState(
             mode = if (expanded || selectedDemo == PreviewDemoMode.DOCK) IslandMode.EXPANDED else IslandMode.COMPACT,
-            primaryActivity = activity
+            primaryActivity = activity,
+            activeActivities = listOf(activity),
+            isTorchOn = previewTorchLevel > 0,
+            torchLevel = previewTorchLevel
         )
     }
 
@@ -216,10 +239,11 @@ fun IslandPreviewWidget(
             .padding(vertical = 16.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val isDetached = settings.expansionLayoutStyle != ExpansionLayoutStyle.CLASSIC
         val previewHeight = when {
-            demoState.mode == IslandMode.EXPANDED && settings.expansionLayoutStyle == com.auraisland.core.model.ExpansionLayoutStyle.DROPLET -> 268.dp
-            demoState.mode == IslandMode.EXPANDED -> 220.dp
-            else -> 56.dp
+            demoState.mode == IslandMode.EXPANDED && isDetached -> 282.dp
+            demoState.mode == IslandMode.EXPANDED -> 230.dp
+            else -> 58.dp
         }
         Box(
             modifier = Modifier
@@ -236,10 +260,19 @@ fun IslandPreviewWidget(
             DynamicIslandView(
                 uiState = demoState,
                 settings = settings,
-                onGesture = { expanded = !expanded },
+                onGesture = {
+                    if (selectedDemo == PreviewDemoMode.FACE_ID) {
+                        previewFaceUnlocked = !previewFaceUnlocked
+                    }
+                    expanded = !expanded
+                },
                 onExpand = { expanded = true },
                 onCollapse = { expanded = false },
                 onDismiss = { expanded = false },
+                onSetTorchLevel = { lvl -> previewTorchLevel = lvl },
+                onToggleRecordingPause = { previewRecordingPaused = !previewRecordingPaused },
+                onStopRecording = { expanded = false },
+                onExitNavigation = { expanded = false },
                 modifier = Modifier.padding(
                     top = (settings.offsetYDp * 0.15f).coerceIn(0f, 6f).dp,
                     start = if (alignment == Alignment.TopStart) settings.cutoutEdgeMarginDp.coerceIn(4f, 20f).dp else 0.dp,

@@ -26,6 +26,9 @@ import com.auraisland.app.service.OverlayFallbackService
 import com.auraisland.core.model.AppLanguage
 import com.auraisland.core.model.CardThemeStyle
 import com.auraisland.core.model.CustomDesignConfig
+import com.auraisland.core.model.FaceIdDisplayStyle
+import com.auraisland.core.model.FaceIdStatus
+import com.auraisland.core.model.LiveActivity
 import com.auraisland.core.oem.OemHelper
 import com.auraisland.core.update.UpdateChecker
 import com.auraisland.core.update.UpdateInfo
@@ -34,6 +37,7 @@ import com.auraisland.overlay.ui.PreviewDemoMode
 import com.auraisland.presets.DisplayCutoutDetector
 import com.auraisland.ui.AuraIslandSettingsApp
 import com.auraisland.ui.screens.PermissionStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -117,6 +121,10 @@ class MainActivity : ComponentActivity() {
                     val activity = DemoActivityFactory.build(PreviewDemoMode.MEDIA, container.settingsRepository.settings.value)
                     container.stateEngine.postActivity(activity, autoDismissAfterMs = 4_000L, autoExpand = true)
                 },
+                onPreviewLayout = {
+                    val activity = DemoActivityFactory.build(PreviewDemoMode.MEDIA, container.settingsRepository.settings.value)
+                    container.stateEngine.postActivity(activity, autoDismissAfterMs = 4_500L, autoExpand = true)
+                },
                 onLanguageChanged = { _: AppLanguage -> recreate() }
             )
         }
@@ -130,25 +138,45 @@ class MainActivity : ComponentActivity() {
 
     private fun triggerDemoOnRealIsland(demo: PreviewDemoMode) {
         val container = (application as AuraIslandApp).container
-        val activity = DemoActivityFactory.build(demo, container.settingsRepository.settings.value)
+        val settings = container.settingsRepository.settings.value
+        if (demo == PreviewDemoMode.FACE_ID) {
+            val expandCard = settings.faceIdDisplayStyle == FaceIdDisplayStyle.LARGE_CARD
+            lifecycleScope.launch {
+                container.stateEngine.postActivity(
+                    LiveActivity.FaceIdActivity(status = FaceIdStatus.SCANNING),
+                    autoExpand = expandCard
+                )
+                delay(1_500L)
+                container.stateEngine.postActivity(
+                    LiveActivity.FaceIdActivity(status = FaceIdStatus.UNLOCKED),
+                    autoDismissAfterMs = 2_800L,
+                    autoExpand = expandCard
+                )
+            }
+            return
+        }
+        val activity = DemoActivityFactory.build(demo, settings)
         val expand = demo == PreviewDemoMode.DOCK || demo == PreviewDemoMode.CHARGING ||
             demo == PreviewDemoMode.EARBUDS || demo == PreviewDemoMode.OVER_EAR ||
             demo == PreviewDemoMode.CAR || demo == PreviewDemoMode.CALL ||
             demo == PreviewDemoMode.MEDIA || demo == PreviewDemoMode.WHATSAPP ||
-            demo == PreviewDemoMode.FACE_ID
-        container.stateEngine.postActivity(activity, autoDismissAfterMs = 6_000L, autoExpand = expand)
+            demo == PreviewDemoMode.FLASHLIGHT || demo == PreviewDemoMode.RECORDING ||
+            demo == PreviewDemoMode.NAVIGATION || demo == PreviewDemoMode.TIMER
+        container.stateEngine.postActivity(activity, autoDismissAfterMs = 8_000L, autoExpand = expand)
     }
 
     private fun showAllDemoBundleOnRealIsland() {
         val container = (application as AuraIslandApp).container
         val settings = container.settingsRepository.settings.value
+        val recording = DemoActivityFactory.build(PreviewDemoMode.RECORDING, settings)
+        val nav = DemoActivityFactory.build(PreviewDemoMode.NAVIGATION, settings)
+        val call = DemoActivityFactory.build(PreviewDemoMode.CALL, settings)
         val media = DemoActivityFactory.build(PreviewDemoMode.MEDIA, settings)
-        val timer = DemoActivityFactory.build(PreviewDemoMode.TIMER, settings)
-        val charging = DemoActivityFactory.build(PreviewDemoMode.CHARGING, settings)
         container.stateEngine.postMultiActivityBundle(
-            bundle = listOf(media, timer, charging),
-            autoDismissAfterMs = 10_000L
+            bundle = listOf(recording, nav, call, media),
+            autoDismissAfterMs = 14_000L
         )
+        container.stateEngine.expand()
     }
 
     private fun testStudioOnRealIsland(cfg: CustomDesignConfig) {

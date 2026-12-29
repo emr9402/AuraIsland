@@ -53,6 +53,8 @@ import com.auraisland.core.prefs.SettingsRepository
 import com.auraisland.core.update.UpdateInfo
 import com.auraisland.overlay.ui.PreviewDemoMode
 import com.auraisland.presets.DevicePresetRepository
+import com.auraisland.ui.components.AuraSplashOverlay
+import com.auraisland.ui.screens.AllModulesScreen
 import com.auraisland.ui.screens.AppearanceTabScreen
 import com.auraisland.ui.screens.BatteryRecommendationsScreen
 import com.auraisland.ui.screens.BehaviorTabScreen
@@ -73,6 +75,7 @@ private object Routes {
     const val STUDIO = "studio"
     const val DOCK_EDITOR = "dock_editor"
     const val BATTERY_ADVISOR = "battery_advisor"
+    const val ALL_MODULES = "all_modules"
 }
 
 private data class SearchEntry(val title: String, val keywords: String, val targetTab: Int)
@@ -82,7 +85,7 @@ fun AuraIslandSettingsApp(
     settingsRepository: SettingsRepository,
     presetRepository: DevicePresetRepository,
     permissions: PermissionStatus,
-    appVersionName: String = "2.2.0",
+    appVersionName: String = "3.0.0",
     bluetoothPermissionGranted: Boolean = false,
     updateInfo: UpdateInfo? = null,
     updateDownloadProgress: Float? = null,
@@ -101,6 +104,7 @@ fun AuraIslandSettingsApp(
     onClearIsland: () -> Unit = {},
     onTestStudioOnIsland: (CustomDesignConfig) -> Unit = {},
     onTestAnimation: () -> Unit = {},
+    onPreviewLayout: () -> Unit = {},
     onLanguageChanged: (AppLanguage) -> Unit
 ) {
     val settings by settingsRepository.settings.collectAsState()
@@ -114,6 +118,7 @@ fun AuraIslandSettingsApp(
     val startDestination = if (settings.onboardingCompleted) Routes.TABS else Routes.ONBOARDING
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSearch by remember { mutableStateOf(false) }
+    var showSplash by remember { mutableStateOf(true) }
 
     val updateSettings: ((AuraSettings) -> AuraSettings) -> Unit = { transform ->
         val oldLang = settings.language
@@ -124,133 +129,156 @@ fun AuraIslandSettingsApp(
 
     AuraCupertinoTheme {
         val c = CupertinoTheme.colors
-        NavHost(navController = navController, startDestination = startDestination) {
-            composable(Routes.ONBOARDING) {
-                OnboardingWizardScreen(
-                    permissions = permissions,
-                    isTurkish = isTurkish,
-                    onOpenAccessibility = onOpenAccessibility,
-                    onOpenOverlay = onOpenOverlay,
-                    onOpenNotificationAccess = onOpenNotificationAccess,
-                    onOpenBatterySettings = onOpenBatterySettings,
-                    onFinish = {
-                        settingsRepository.update { it.copy(onboardingCompleted = true) }
-                        navController.navigate(Routes.TABS) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
-                    }
-                )
-            }
-            composable(Routes.TABS) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    when (selectedTab) {
-                        0 -> IslandTabScreen(
-                            settings = settings,
-                            permissions = permissions,
-                            appVersionName = appVersionName,
-                            isTurkish = isTurkish,
-                            updateInfo = updateInfo,
-                            updateDownloadProgress = updateDownloadProgress,
-                            onDownloadUpdate = onDownloadUpdate,
-                            onOpenSearch = { showSearch = true },
-                            onUpdate = updateSettings,
-                            onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
-                            onOpenBatteryAdvisor = { navController.navigate(Routes.BATTERY_ADVISOR) },
-                            onTriggerDemoOnIsland = onTriggerDemoOnIsland,
-                            onShowAllPreview = onShowAllPreview,
-                            onClearIsland = onClearIsland
-                        )
-                        1 -> PositionTabScreen(
-                            settings = settings,
-                            presetRepository = presetRepository,
-                            isTurkish = isTurkish,
-                            onOpenSearch = { showSearch = true },
-                            onUpdate = updateSettings,
-                            onAutoDetectCutout = onAutoDetectCutout
-                        )
-                        2 -> AppearanceTabScreen(
-                            settings = settings,
-                            isTurkish = isTurkish,
-                            onOpenSearch = { showSearch = true },
-                            onOpenStudio = { navController.navigate(Routes.STUDIO) },
-                            onUpdate = updateSettings
-                        )
-                        3 -> BehaviorTabScreen(
-                            settings = settings,
-                            isTurkish = isTurkish,
-                            onOpenSearch = { showSearch = true },
-                            onUpdate = updateSettings,
-                            onTestAnimation = onTestAnimation
-                        )
-                        else -> ModulesTabScreen(
-                            settings = settings,
-                            appVersionName = appVersionName,
-                            isTurkish = isTurkish,
-                            bluetoothPermissionGranted = bluetoothPermissionGranted,
-                            onOpenSearch = { showSearch = true },
-                            onUpdate = updateSettings,
-                            onRequestBluetoothPermission = onRequestBluetoothPermission,
-                            onOpenNotificationAccess = onOpenNotificationAccess,
-                            onOpenBatterySettings = onOpenBatterySettings,
-                            onCheckUpdates = onCheckUpdates,
-                            onOpenDockEditor = { navController.navigate(Routes.DOCK_EDITOR) },
-                            onStartStopwatch = onStartStopwatch
-                        )
-                    }
-
-                    // Frosted 5-Tab iOS Bottom Bar
-                    IosBottomTabBar(
-                        selectedTab = selectedTab,
+        Box(modifier = Modifier.fillMaxSize()) {
+            NavHost(navController = navController, startDestination = startDestination) {
+                composable(Routes.ONBOARDING) {
+                    OnboardingWizardScreen(
+                        permissions = permissions,
                         isTurkish = isTurkish,
-                        onSelectTab = { selectedTab = it },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        onOpenAccessibility = onOpenAccessibility,
+                        onOpenOverlay = onOpenOverlay,
+                        onOpenNotificationAccess = onOpenNotificationAccess,
+                        onOpenBatterySettings = onOpenBatterySettings,
+                        onFinish = {
+                            settingsRepository.update { it.copy(onboardingCompleted = true) }
+                            navController.navigate(Routes.TABS) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                        }
+                    )
+                }
+                composable(Routes.TABS) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        when (selectedTab) {
+                            0 -> IslandTabScreen(
+                                settings = settings,
+                                permissions = permissions,
+                                appVersionName = appVersionName,
+                                isTurkish = isTurkish,
+                                updateInfo = updateInfo,
+                                updateDownloadProgress = updateDownloadProgress,
+                                onDownloadUpdate = onDownloadUpdate,
+                                onOpenSearch = { showSearch = true },
+                                onUpdate = updateSettings,
+                                onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
+                                onOpenBatteryAdvisor = { navController.navigate(Routes.BATTERY_ADVISOR) },
+                                onTriggerDemoOnIsland = onTriggerDemoOnIsland,
+                                onShowAllPreview = onShowAllPreview,
+                                onClearIsland = onClearIsland
+                            )
+                            1 -> PositionTabScreen(
+                                settings = settings,
+                                presetRepository = presetRepository,
+                                isTurkish = isTurkish,
+                                onOpenSearch = { showSearch = true },
+                                onUpdate = updateSettings,
+                                onAutoDetectCutout = onAutoDetectCutout
+                            )
+                            2 -> AppearanceTabScreen(
+                                settings = settings,
+                                isTurkish = isTurkish,
+                                onOpenSearch = { showSearch = true },
+                                onOpenStudio = { navController.navigate(Routes.STUDIO) },
+                                onPreviewLayout = onPreviewLayout,
+                                onUpdate = updateSettings
+                            )
+                            3 -> BehaviorTabScreen(
+                                settings = settings,
+                                isTurkish = isTurkish,
+                                onOpenSearch = { showSearch = true },
+                                onUpdate = updateSettings,
+                                onTestAnimation = onTestAnimation
+                            )
+                            else -> ModulesTabScreen(
+                                settings = settings,
+                                appVersionName = appVersionName,
+                                isTurkish = isTurkish,
+                                bluetoothPermissionGranted = bluetoothPermissionGranted,
+                                onOpenSearch = { showSearch = true },
+                                onOpenAllModules = { navController.navigate(Routes.ALL_MODULES) },
+                                onUpdate = updateSettings,
+                                onRequestBluetoothPermission = onRequestBluetoothPermission,
+                                onOpenNotificationAccess = onOpenNotificationAccess,
+                                onOpenBatterySettings = onOpenBatterySettings,
+                                onCheckUpdates = onCheckUpdates,
+                                onOpenDockEditor = { navController.navigate(Routes.DOCK_EDITOR) },
+                                onStartStopwatch = onStartStopwatch
+                            )
+                        }
+
+                        // Frosted 5-Tab iOS Bottom Bar
+                        IosBottomTabBar(
+                            selectedTab = selectedTab,
+                            isTurkish = isTurkish,
+                            onSelectTab = { selectedTab = it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+                composable(Routes.STUDIO) {
+                    CustomDesignStudioScreen(
+                        settings = settings,
+                        isTurkish = isTurkish,
+                        onSave = { cfg ->
+                            updateSettings { it.copy(cardTheme = CardThemeStyle.CUSTOM_STUDIO, customDesign = cfg) }
+                        },
+                        onTestOnIsland = onTestStudioOnIsland,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.DOCK_EDITOR) {
+                    GesturesQuickDockScreen(
+                        settings = settings,
+                        isTurkish = isTurkish,
+                        onUpdate = updateSettings,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.BATTERY_ADVISOR) {
+                    BatteryRecommendationsScreen(
+                        settings = settings,
+                        isTurkish = isTurkish,
+                        onUpdate = updateSettings,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.ALL_MODULES) {
+                    AllModulesScreen(
+                        settings = settings,
+                        isTurkish = isTurkish,
+                        onUpdate = updateSettings,
+                        onBack = { navController.popBackStack() }
                     )
                 }
             }
-            composable(Routes.STUDIO) {
-                CustomDesignStudioScreen(
-                    settings = settings,
-                    isTurkish = isTurkish,
-                    onSave = { cfg ->
-                        updateSettings { it.copy(cardTheme = CardThemeStyle.CUSTOM_STUDIO, customDesign = cfg) }
-                    },
-                    onTestOnIsland = onTestStudioOnIsland,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable(Routes.DOCK_EDITOR) {
-                GesturesQuickDockScreen(
-                    settings = settings,
-                    isTurkish = isTurkish,
-                    onUpdate = updateSettings,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable(Routes.BATTERY_ADVISOR) {
-                BatteryRecommendationsScreen(
-                    settings = settings,
-                    isTurkish = isTurkish,
-                    onUpdate = updateSettings,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-        }
 
-        if (showSearch) {
-            SettingsSearchDialog(
-                isTurkish = isTurkish,
-                onDismiss = { showSearch = false },
-                onSelectTab = { tab ->
-                    selectedTab = tab
-                    showSearch = false
-                },
-                onOpenStudio = {
-                    showSearch = false
-                    navController.navigate(Routes.STUDIO)
-                },
-                onOpenBatteryAdvisor = {
-                    showSearch = false
-                    navController.navigate(Routes.BATTERY_ADVISOR)
-                }
-            )
+            if (showSearch) {
+                SettingsSearchDialog(
+                    isTurkish = isTurkish,
+                    onDismiss = { showSearch = false },
+                    onSelectTab = { tab ->
+                        selectedTab = tab
+                        showSearch = false
+                    },
+                    onOpenStudio = {
+                        showSearch = false
+                        navController.navigate(Routes.STUDIO)
+                    },
+                    onOpenBatteryAdvisor = {
+                        showSearch = false
+                        navController.navigate(Routes.BATTERY_ADVISOR)
+                    },
+                    onOpenAllModules = {
+                        showSearch = false
+                        navController.navigate(Routes.ALL_MODULES)
+                    }
+                )
+            }
+
+            if (showSplash) {
+                AuraSplashOverlay(
+                    appVersionName = appVersionName,
+                    onFinished = { showSplash = false }
+                )
+            }
         }
     }
 }
@@ -308,28 +336,27 @@ private fun SettingsSearchDialog(
     onDismiss: () -> Unit,
     onSelectTab: (Int) -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenBatteryAdvisor: () -> Unit
+    onOpenBatteryAdvisor: () -> Unit,
+    onOpenAllModules: () -> Unit
 ) {
     val c = CupertinoTheme.colors
     var query by remember { mutableStateOf("") }
     val entries = remember(isTurkish) {
         listOf(
             SearchEntry(if (isTurkish) "Pil Önerileri (OLED Eco Modu)" else "Battery Tips (OLED Eco)", "pil battery oled eco öneri tasarruf", -2),
+            SearchEntry(if (isTurkish) "Tüm Modüller (11/11)" else "All Modules (11/11)", "tüm modüller 11 kayıt navigasyon skor", -3),
             SearchEntry(if (isTurkish) "Boşta Görünüm (Hap / Gizli / Kapalı)" else "Idle Display Mode", "idle boşta hap gizli kapalı", 0),
-            SearchEntry(if (isTurkish) "Önizle Izgarası (15 Modül)" else "Preview Grid (15 Modules)", "önizle müzik dock fener şarj yüz tanıma skor", 0),
-            SearchEntry(if (isTurkish) "Çentiğin Altında / Çentik Üzerinde" else "Below Notch / Over Notch", "çentik notch alt üst a17 5g kamera kaçınma", 1),
-            SearchEntry(if (isTurkish) "Kompakt Genişlik (68–150 dp)" else "Compact Pill Width", "genişlik kompakt dar boyut ikon wifi", 1),
-            SearchEntry(if (isTurkish) "P40 Sol Kenar / Hizalama Modu" else "P40 Left Edge Anchor Mode", "p40 sol sağ merkez hizalama kamera", 1),
-            SearchEntry(if (isTurkish) "Cihaz Profilleri (A17 5G, A36 5G, P40)" else "Device Presets", "samsung a17 a36 huawei p40 s25 s26 pixel xiaomi", 1),
-            SearchEntry(if (isTurkish) "Sıvı Damla (Droplet) Açılma Animasyonu" else "Liquid Droplet Animation", "damla droplet düzen sıvı animasyon", 2),
+            SearchEntry(if (isTurkish) "Önizle Izgarası (15 Modül)" else "Preview Grid (15 Modules)", "önizle müzik dock fener şarj yüz tanıma skor kayıt navigasyon", 0),
+            SearchEntry(if (isTurkish) "Hizalama Rehberi & Kamera Deliğine Hizala" else "Alignment Guide & Snap", "hizalama rehber yeşil halka kamera deliği", 1),
+            SearchEntry(if (isTurkish) "Çentiğin Altında / Deliksiz Ekran" else "Below Notch / No Cutout", "çentik notch alt üst a17 5g deliksiz", 1),
+            SearchEntry(if (isTurkish) "P40 Sol Kenar / Cihaz Profilleri" else "P40 Left Edge & Presets", "p40 sol sağ merkez hizalama samsung a17 a36 s25 pixel", 1),
+            SearchEntry(if (isTurkish) "4 Düzen Modu (Damla / Uydu / Split / Klasik)" else "4 Expansion Layouts", "damla droplet uydu satellite split klasik düzen animasyon", 2),
             SearchEntry(if (isTurkish) "Animatif Temalar (Fluid Glass, Aurora...)" else "Animated Themes", "fluid glass aurora nabız kuyruklu yıldız prizma kıvılcım", 2),
-            SearchEntry(if (isTurkish) "Kart İçi Tema (Deonit Design, Kristal)" else "Card Themes", "deonit kristal obsidyen siyah", 2),
             SearchEntry(if (isTurkish) "Kendi Tasarımını Yap (Stüdyo)" else "Custom Design Studio", "özel stüdyo ışıma albüm opaklık", -1),
-            SearchEntry(if (isTurkish) "Animasyon Hızı & Esneklik" else "Animation Speed & Flexibility", "sakin normal hızlı esnek titreşim", 3),
-            SearchEntry(if (isTurkish) "Now Bar / Bildirim Paneli Gizleme" else "Now Bar / Shade Hiding", "now bar hyperisland bildirim paneli kilit ekranı", 3),
-            SearchEntry(if (isTurkish) "Yüz Tanıma (Face ID) Modülü" else "Face ID Card Toggle", "yüz tanıma face id kilit", 4),
-            SearchEntry(if (isTurkish) "Sistem Mesajlarını Göster" else "Show System Messages", "sistem mesaj ekran görüntüsü android systemui", 4),
-            SearchEntry(if (isTurkish) "Kulaklık Pili & Şarj Detayları" else "Headphones & Charging", "anker soundcore ugreen freebuds galaxy buds şarj watt", 4)
+            SearchEntry(if (isTurkish) "Animasyon Hızı & Now Bar Gizleme" else "Animation Speed & Now Bar", "sakin normal hızlı esnek now bar hyperisland", 3),
+            SearchEntry(if (isTurkish) "5 Kademeli El Feneri" else "5-Level Flashlight", "fener flashlight parlaklık hüzme", 4),
+            SearchEntry(if (isTurkish) "Yüz Tanıma (Hap / Büyük kart)" else "Face ID (Pill / Large Card)", "yüz tanıma face id küre kilit", 4),
+            SearchEntry(if (isTurkish) "Sistem Mesajları & Kulaklık Pili" else "System Alerts & Headphones", "sistem mesaj ekran görüntüsü anker jbl freebuds şarj watt", 4)
         )
     }
     val filtered = entries.filter {
@@ -345,7 +372,7 @@ private fun SettingsSearchDialog(
                     value = query,
                     onValueChange = { query = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    placeholder = { Text(if (isTurkish) "Damla, pil, çentik, P40..." else "Droplet, battery, notch...") },
+                    placeholder = { Text(if (isTurkish) "Damla, uydu, fener, rehber..." else "Droplet, satellite, torch...") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -360,6 +387,7 @@ private fun SettingsSearchDialog(
                                 when (entry.targetTab) {
                                     -1 -> onOpenStudio()
                                     -2 -> onOpenBatteryAdvisor()
+                                    -3 -> onOpenAllModules()
                                     else -> onSelectTab(entry.targetTab)
                                 }
                             }

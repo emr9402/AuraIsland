@@ -112,7 +112,7 @@ class StopwatchTimerController(
 
     @Synchronized
     fun toggleTimerPause() {
-        val current = timer ?: return
+        val current = timer ?: (stateEngine.getActivity("timer") as? LiveActivity.TimerActivity) ?: return
         val now = elapsedRealtimeProvider()
         if (current.isRunning) {
             timerCompletionJob?.cancel()
