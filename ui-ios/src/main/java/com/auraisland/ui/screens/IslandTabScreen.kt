@@ -65,6 +65,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 fun IslandTabScreen(
     settings: AuraSettings,
     permissions: PermissionStatus,
+    appVersionName: String = "2.1.2",
     isTurkish: Boolean,
     updateInfo: UpdateInfo?,
     updateDownloadProgress: Float?,
@@ -82,7 +83,7 @@ fun IslandTabScreen(
 
     CupertinoScaffold(
         title = "AuraIsland",
-        subtitle = if (isTurkish) "v2.1.0 · Dinamik Ada Kontrol Merkezi" else "v2.1.0 · Dynamic Island Control Center",
+        subtitle = if (isTurkish) "v$appVersionName · Dinamik Ada Kontrol Merkezi" else "v$appVersionName · Dynamic Island Control Center",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)

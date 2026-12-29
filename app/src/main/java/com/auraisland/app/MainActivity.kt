@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 settingsRepository = container.settingsRepository,
                 presetRepository = container.presetRepository,
                 permissions = permissionStatusState.value,
+                appVersionName = BuildConfig.VERSION_NAME,
                 bluetoothPermissionGranted = bluetoothGrantedState.value,
                 updateInfo = updateInfoState.value,
                 updateDownloadProgress = updateDownloadProgressState.value,

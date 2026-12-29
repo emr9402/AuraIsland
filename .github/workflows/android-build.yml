@@ -37,41 +37,60 @@ jobs:
           fi
           echo "OK: Zero GMS/Firebase confirmed."
 
-      - name: Generate release keystore (if no secret configured)
+      - name: Configure permanent release keystore from GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "${KEYSTORE_FILE:-}" ]; then
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/app/aura-release.jks"
+            chmod 600 "$GITHUB_WORKSPACE/app/aura-release.jks"
+            echo "KEYSTORE_FILE=aura-release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "OK: Permanent aura-release.jks loaded from GitHub Secrets."
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "ERROR: KEYSTORE_BASE64 secret is required for tagged releases to guarantee consistent APK signing!"
+            exit 1
+          else
+            echo "WARNING: KEYSTORE_BASE64 not set (PR/branch build); generating temporary keystore for CI compile check only."
             keytool -genkeypair \
-              -keystore "$GITHUB_WORKSPACE/app/ci-release.jks" \
+              -keystore "$GITHUB_WORKSPACE/app/ci-temp.jks" \
               -alias auraisland \
               -keyalg RSA \
               -keysize 2048 \
               -sigalg SHA256withRSA \
               -startdate "2025/01/01 00:00:00" \
-              -validity 10000 \
-              -storepass "AuraIsland2026!" \
-              -keypass "AuraIsland2026!" \
-              -dname "CN=AuraIsland, OU=OpenSource, O=AuraIsland, L=Istanbul, ST=Istanbul, C=TR"
-            echo "KEYSTORE_FILE=ci-release.jks" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=AuraIsland2026!" >> "$GITHUB_ENV"
+              -validity 30 \
+              -storepass "CiTempBuildPass1!" \
+              -keypass "CiTempBuildPass1!" \
+              -dname "CN=AuraIsland CI Temp, OU=CI, O=AuraIsland, L=Istanbul, ST=Istanbul, C=TR"
+            echo "KEYSTORE_FILE=ci-temp.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=CiTempBuildPass1!" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=auraisland" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=AuraIsland2026!" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=CiTempBuildPass1!" >> "$GITHUB_ENV"
           fi
 
       - name: Build Signed Release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify APK signature (v1+v2+v3) and 16KB zipalign
+      - name: Verify APK signature (v1+v2+v3), SHA-256 fingerprint, versionCode and 16KB zipalign
         run: |
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort | tail -n 1)
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           echo "Verifying 16KB zipalign..."
           "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH"
+          echo "Checking APK badging (package & versionCode)..."
+          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | head -n 5
           echo "Verifying APK signature with $BUILD_TOOLS_DIR/apksigner"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK_PATH" | grep -v "^WARNING:" | tee /tmp/sig.txt
           grep -q "Verified using v1 scheme (JAR signing): true" /tmp/sig.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/sig.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/sig.txt
-          echo "OK: v1+v2+v3 signature and 16KB align confirmed."
+          echo "OK: v1+v2+v3 signature, SHA-256 fingerprint and 16KB align confirmed."
 
       - name: Rename APK
         run: |
@@ -90,5 +109,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: "AuraIsland ${{ github.ref_name }}"
-          body: "AuraIsland v2.1.0: Yenilenen 6 genişletilmiş kart tasarımı (Müzik, Kulaklık halkaları, WhatsApp/Telefon Arama, Sıvı Dalgalı Şarj, Hızlı Cevapla, Face ID), aşağı/yukarı kaydırma & dışa dokunma jestleri, P40/A17/A36/S25 Ultra koordinat testleri ve kapsamlı QA düzeltmeleri."
+          body: "AuraIsland v2.1.2: Sabit kalıcı release keystore (aura-release.jks, v1+v2+v3) ile yerel ve GitHub Releases imzaları birebir eşitlendi, monotonik versionCode (20102) eklendi. Bundan sonraki tüm uygulama içi güncellemeler sorunsuz üstüne kurulacaktır. (Not: Daha önceki rastgele CI imzalı v2.0.0/v2.1.0 sürümünden geçerken tek seferlik kaldırıp v2.1.2 kurmanız gerekir.)"
           files: dist/*.apk

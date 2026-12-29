@@ -19,6 +19,7 @@ dist/*.idsig
 .DS_Store
 
 # Signing keys & secrets
+aura-release.jks
 *.jks
 *.keystore
 keystore.properties

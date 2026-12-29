@@ -6,6 +6,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val appMajor = 2
+val appMinor = 1
+val appPatch = 2
+val appVersionName = "$appMajor.$appMinor.$appPatch"
+// Monotonic semantic versionCode: M*10000 + m*100 + p (v2.1.2 -> 20102 > previous v2.1.0 = 4)
+val appVersionCode = appMajor * 10_000 + appMinor * 100 + appPatch
+val minAllowedVersionCode = 5 // strictly greater than v2.1.0 (versionCode = 4)
+require(appVersionCode >= minAllowedVersionCode) {
+    "versionCode ($appVersionCode) must be strictly greater than previous release (${minAllowedVersionCode - 1})!"
+}
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -19,8 +30,8 @@ android {
         applicationId = "com.auraisland.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

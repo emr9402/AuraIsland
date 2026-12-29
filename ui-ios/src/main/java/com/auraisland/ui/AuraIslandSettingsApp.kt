@@ -80,6 +80,7 @@ fun AuraIslandSettingsApp(
     settingsRepository: SettingsRepository,
     presetRepository: DevicePresetRepository,
     permissions: PermissionStatus,
+    appVersionName: String = "2.1.2",
     bluetoothPermissionGranted: Boolean = false,
     updateInfo: UpdateInfo? = null,
     updateDownloadProgress: Float? = null,
@@ -142,6 +143,7 @@ fun AuraIslandSettingsApp(
                         0 -> IslandTabScreen(
                             settings = settings,
                             permissions = permissions,
+                            appVersionName = appVersionName,
                             isTurkish = isTurkish,
                             updateInfo = updateInfo,
                             updateDownloadProgress = updateDownloadProgress,
