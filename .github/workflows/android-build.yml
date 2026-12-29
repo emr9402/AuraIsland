@@ -90,5 +90,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: "AuraIsland ${{ github.ref_name }}"
-          body: "P40 kenar kamera düzeltmesi, 5 sekmeli iOS arayüzü, animatif temalar, Kendi Tasarımın stüdyosu, tüm kulaklıklar, boşta 3 mod ve otomatik güncelleme."
+          body: "AuraIsland v2.1.0: Yenilenen 6 genişletilmiş kart tasarımı (Müzik, Kulaklık halkaları, WhatsApp/Telefon Arama, Sıvı Dalgalı Şarj, Hızlı Cevapla, Face ID), aşağı/yukarı kaydırma & dışa dokunma jestleri, P40/A17/A36/S25 Ultra koordinat testleri ve kapsamlı QA düzeltmeleri."
           files: dist/*.apk

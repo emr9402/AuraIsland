@@ -1,13 +1,20 @@
 package com.auraisland.app.service
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class BluetoothBatterySnapshot(
     val overallLevel: Int? = null,
@@ -21,7 +28,7 @@ data class BluetoothBatterySnapshot(
  * 1. Intent extra (BATTERY_LEVEL_CHANGED)
  * 2. Hidden system method BluetoothDevice.getBatteryLevel()
  * 3. Android 10+ metadata keys for Left / Right / Case (TWS earbuds supporting FastPair/metadata)
- * 4. Optional one-shot BLE GATT Battery Service (0x180F / 0x2A19) read
+ * 4. Optional one-shot BLE GATT Battery Service (0x180F / 0x2A19) read with leak-safe timeout
  */
 object BluetoothBatteryReader {
 
@@ -33,6 +40,13 @@ object BluetoothBatteryReader {
     private const val METADATA_UNTETHERED_LEFT_BATTERY = 10
     private const val METADATA_UNTETHERED_RIGHT_BATTERY = 11
     private const val METADATA_UNTETHERED_CASE_BATTERY = 12
+    private const val GATT_TIMEOUT_MS = 8_000L
+
+    fun hasConnectPermission(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+    }
 
     fun readSnapshot(device: BluetoothDevice, intentExtraLevel: Int = -1): BluetoothBatterySnapshot {
         var overall: Int? = intentExtraLevel.takeIf { it in 0..100 }
@@ -59,19 +73,43 @@ object BluetoothBatteryReader {
         )
     }
 
+    @SuppressLint("MissingPermission")
     fun readGattBatteryOnce(
         context: Context,
         device: BluetoothDevice,
         onLevel: (Int) -> Unit
     ) {
+        val appContext = context.applicationContext
+        if (!hasConnectPermission(appContext)) return
         try {
             if (device.type != BluetoothDevice.DEVICE_TYPE_LE &&
                 device.type != BluetoothDevice.DEVICE_TYPE_DUAL
             ) {
                 return
             }
-            device.connectGatt(
-                context,
+            val closed = AtomicBoolean(false)
+            val mainHandler = Handler(Looper.getMainLooper())
+            var gattRef: BluetoothGatt? = null
+
+            lateinit var timeoutRunnable: Runnable
+            fun safeClose(gatt: BluetoothGatt?) {
+                if (!closed.compareAndSet(false, true)) return
+                mainHandler.removeCallbacks(timeoutRunnable)
+                try {
+                    gatt?.disconnect()
+                } catch (_: Throwable) {
+                }
+                try {
+                    gatt?.close()
+                } catch (_: Throwable) {
+                }
+            }
+
+            timeoutRunnable = Runnable { safeClose(gattRef) }
+            mainHandler.postDelayed(timeoutRunnable, GATT_TIMEOUT_MS)
+
+            gattRef = device.connectGatt(
+                appContext,
                 false,
                 object : BluetoothGattCallback() {
                     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -79,13 +117,10 @@ object BluetoothBatteryReader {
                             try {
                                 gatt.discoverServices()
                             } catch (_: SecurityException) {
-                                gatt.close()
+                                safeClose(gatt)
                             }
                         } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                            try {
-                                gatt.close()
-                            } catch (_: Throwable) {
-                            }
+                            safeClose(gatt)
                         }
                     }
 
@@ -134,16 +169,11 @@ object BluetoothBatteryReader {
                         }
                         safeClose(gatt)
                     }
-
-                    private fun safeClose(gatt: BluetoothGatt) {
-                        try {
-                            gatt.disconnect()
-                            gatt.close()
-                        } catch (_: Throwable) {
-                        }
-                    }
                 }
             )
+            if (gattRef == null) {
+                safeClose(null)
+            }
         } catch (_: Throwable) {
             // SecurityException or OEM Bluetooth quirk — ignore cleanly
         }

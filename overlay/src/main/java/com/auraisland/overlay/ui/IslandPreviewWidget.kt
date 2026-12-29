@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,21 +66,22 @@ object DemoActivityFactory {
                 title = "Midnight City",
                 artist = "M83 · Hurry Up, We're Dreaming",
                 isPlaying = true,
-                durationMs = 243_000L,
-                positionMs = 74_000L,
+                durationMs = 250_000L,
+                positionMs = 105_000L,
                 positionUpdatedAtElapsedMs = now,
                 dominantColorArgb = 0xFF1DB954
             )
             PreviewDemoMode.DOCK -> LiveActivity.QuickDockActivity()
             PreviewDemoMode.FLASHLIGHT -> LiveActivity.FlashlightActivity(isOn = true)
             PreviewDemoMode.CHARGING -> LiveActivity.ChargingActivity(
-                level = 84,
+                level = 76,
                 isCharging = true,
                 isFastCharging = true,
                 estimatedWatts = 45,
                 voltageMv = 9_120,
                 temperatureTenthsC = 328,
                 currentMa = 4_930,
+                estimatedChargeTimeMinutes = 45,
                 animationStyle = settings.chargingAnimationStyle
             )
             PreviewDemoMode.RECORDING -> LiveActivity.RecordingActivity(
@@ -129,21 +131,21 @@ object DemoActivityFactory {
                 isGroup = true,
                 hasQuickReply = true,
                 dominantColorArgb = 0xFF25D366,
-                actionLabels = listOf("Yanıtla", "Okundu")
+                actionLabels = listOf("Cevapla", "Okundu")
             )
             PreviewDemoMode.EARBUDS -> LiveActivity.BluetoothActivity(
                 deviceName = "Soundcore Liberty 4 NC",
-                batteryLevel = 88,
+                batteryLevel = 90,
                 isConnected = true,
                 brand = HeadphoneBrand.ANKER_SOUNDCORE,
                 category = BluetoothDeviceCategory.TWS_EARBUDS,
-                leftBattery = 90,
-                rightBattery = 86,
-                caseBattery = 72
+                leftBattery = 100,
+                rightBattery = 90,
+                caseBattery = 40
             )
             PreviewDemoMode.OVER_EAR -> LiveActivity.BluetoothActivity(
                 deviceName = "Sony WH-1000XM5",
-                batteryLevel = 92,
+                batteryLevel = 85,
                 isConnected = true,
                 brand = HeadphoneBrand.SONY,
                 category = BluetoothDeviceCategory.OVER_EAR_HEADPHONES
@@ -159,7 +161,9 @@ object DemoActivityFactory {
                 id = "demo_call",
                 key = "demo_call",
                 callerName = "Zeynep Demir",
-                subtitle = "WhatsApp Sesli Arama",
+                subtitle = "WhatsApp sesli arama",
+                appName = "WhatsApp",
+                packageName = "com.whatsapp",
                 isIncoming = true,
                 startedAtElapsedMs = now,
                 canAnswer = true,
@@ -215,19 +219,26 @@ fun IslandPreviewWidget(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (demoState.mode == IslandMode.EXPANDED) 210.dp else 56.dp),
+                .height(if (demoState.mode == IslandMode.EXPANDED) 220.dp else 56.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (expanded) expanded = false
+                },
             contentAlignment = alignment
         ) {
             DynamicIslandView(
                 uiState = demoState,
                 settings = settings,
                 onGesture = { expanded = !expanded },
+                onExpand = { expanded = true },
                 onCollapse = { expanded = false },
                 onDismiss = { expanded = false },
                 modifier = Modifier.padding(
                     top = (settings.offsetYDp * 0.25f).coerceIn(0f, 8f).dp,
-                    start = if (alignment == Alignment.TopStart) settings.cutoutEdgeMarginDp.coerceIn(2f, 20f).dp else 0.dp,
-                    end = if (alignment == Alignment.TopEnd) settings.cutoutEdgeMarginDp.coerceIn(2f, 20f).dp else 0.dp
+                    start = if (alignment == Alignment.TopStart) settings.cutoutEdgeMarginDp.coerceIn(4f, 20f).dp else 0.dp,
+                    end = if (alignment == Alignment.TopEnd) settings.cutoutEdgeMarginDp.coerceIn(4f, 20f).dp else 0.dp
                 )
             )
         }
@@ -236,12 +247,12 @@ fun IslandPreviewWidget(
         Text(
             text = if (isTurkish) {
                 when (anchor) {
-                    AnchorMode.LEFT_EDGE -> "Sol Kenar (P40) · Sağa Uzar · Dokunarak genişlet"
-                    AnchorMode.RIGHT_EDGE -> "Sağ Kenar · Sola Uzar · Dokunarak genişlet"
-                    else -> "Merkez Kamera · Dokunarak genişlet"
+                    AnchorMode.LEFT_EDGE -> "Sol Kenar (P40) · Sağa Uzar · Dokun veya aşağı çek"
+                    AnchorMode.RIGHT_EDGE -> "Sağ Kenar · Sola Uzar · Dokun veya aşağı çek"
+                    else -> "Merkez Kamera · Dokun veya aşağı çek"
                 }
             } else {
-                "Anchor: ${anchor.name} · Tap to expand"
+                "Anchor: ${anchor.name} · Tap or pull down to expand"
             },
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 11.sp
@@ -258,6 +269,8 @@ fun IslandPreviewWidget(
                     PreviewDemoMode.WHATSAPP,
                     PreviewDemoMode.CHARGING,
                     PreviewDemoMode.EARBUDS,
+                    PreviewDemoMode.CALL,
+                    PreviewDemoMode.FACE_ID,
                     PreviewDemoMode.DOCK
                 ).forEach { demo ->
                     val selected = demo == selectedDemo

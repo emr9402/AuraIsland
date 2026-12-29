@@ -31,14 +31,10 @@ class AuraAccessibilityService : AccessibilityService() {
         val container = (application as AuraIslandApp).container
 
         container.gestureExecutor.onTakeScreenshot = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
-            } else false
+            performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
         }
         container.gestureExecutor.onLockScreen = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
-            } else false
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
         }
 
         // Stop fallback service if running so we never double-render

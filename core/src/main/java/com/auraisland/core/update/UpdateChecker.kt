@@ -60,28 +60,17 @@ object UpdateChecker {
             .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
     }
 
-    suspend fun checkLatestRelease(
+    fun parseReleaseJson(
+        body: String,
         currentVersion: String,
         owner: String = DEFAULT_OWNER,
         repo: String = DEFAULT_REPO
-    ): UpdateInfo? = withContext(Dispatchers.IO) {
-        var conn: HttpURLConnection? = null
-        try {
-            val url = URL("https://api.github.com/repos/$owner/$repo/releases/latest")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6_000
-                readTimeout = 6_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "AuraIsland/$currentVersion")
-            }
-            if (conn.responseCode !in 200..299) return@withContext null
-
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+    ): UpdateInfo? {
+        return try {
             val root = json.parseToJsonElement(body).jsonObject
-            val tagName = root["tag_name"]?.jsonPrimitive?.content ?: return@withContext null
+            val tagName = root["tag_name"]?.jsonPrimitive?.content ?: return null
             val cleanVersion = tagName.removePrefix("v").removePrefix("V")
-            if (!isNewerVersion(tagName, currentVersion)) return@withContext null
+            if (!isNewerVersion(tagName, currentVersion)) return null
 
             val releaseNotes = root["body"]?.jsonPrimitive?.content?.trim().orEmpty()
             val htmlUrl = root["html_url"]?.jsonPrimitive?.content
@@ -106,6 +95,32 @@ object UpdateChecker {
                 htmlUrl = htmlUrl,
                 apkSizeBytes = apkSize
             )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    suspend fun checkLatestRelease(
+        currentVersion: String,
+        owner: String = DEFAULT_OWNER,
+        repo: String = DEFAULT_REPO,
+        endpointUrl: String? = null,
+        timeoutMs: Int = 6_000
+    ): UpdateInfo? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL(endpointUrl ?: "https://api.github.com/repos/$owner/$repo/releases/latest")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "AuraIsland/$currentVersion")
+            }
+            if (conn.responseCode !in 200..299) return@withContext null
+
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            parseReleaseJson(body, currentVersion, owner, repo)
         } catch (_: Throwable) {
             null
         } finally {
@@ -162,9 +177,7 @@ object UpdateChecker {
     fun installApk(context: Context, apkFile: File): Boolean {
         if (!apkFile.exists()) return false
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !context.packageManager.canRequestPackageInstalls()
-            ) {
+            if (!context.packageManager.canRequestPackageInstalls()) {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${context.packageName}")

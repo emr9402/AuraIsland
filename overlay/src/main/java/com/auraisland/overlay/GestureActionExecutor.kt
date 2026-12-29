@@ -141,6 +141,31 @@ class GestureActionExecutor(
         }
     }
 
+    fun openAudioOutputPicker(mediaPackageName: String? = null): Boolean {
+        val outputIntent = Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").apply {
+            setPackage("com.android.systemui")
+            if (!mediaPackageName.isNullOrBlank()) {
+                putExtra("package_name", mediaPackageName)
+            }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (tryStart(outputIntent)) return true
+
+        val btIntent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return tryStart(btIntent)
+    }
+
+    fun openBatteryInfo(): Boolean {
+        val intent = Intent(Intent.ACTION_POWER_USAGE_SUMMARY).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return tryStart(intent) || tryStart(
+            Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
     private fun findTorchCameraId(manager: CameraManager): String? {
         return try {
             manager.cameraIdList.firstOrNull { id ->

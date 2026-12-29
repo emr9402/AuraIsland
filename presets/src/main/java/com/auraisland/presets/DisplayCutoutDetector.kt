@@ -88,10 +88,6 @@ object DisplayCutoutDetector {
 
     fun hasPhysicalCutout(windowInsets: WindowInsets?): Boolean {
         if (windowInsets == null) return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            windowInsets.displayCutout?.boundingRects?.isNotEmpty() == true
-        } else {
-            false
-        }
+        return windowInsets.displayCutout?.boundingRects?.isNotEmpty() == true
     }
 }

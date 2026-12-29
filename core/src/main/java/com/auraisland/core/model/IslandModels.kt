@@ -66,6 +66,7 @@ sealed interface LiveActivity {
         val voltageMv: Int? = null,
         val temperatureTenthsC: Int? = null,
         val currentMa: Int? = null,
+        val estimatedChargeTimeMinutes: Int? = null,
         val isLowBattery: Boolean = false,
         val animationStyle: ChargingAnimationStyle = ChargingAnimationStyle.FLUID_WAVE,
         override val timestampMs: Long = System.currentTimeMillis()
@@ -125,6 +126,8 @@ sealed interface LiveActivity {
         val key: String,
         val callerName: String,
         val subtitle: String,
+        val appName: String = "Telefon",
+        val packageName: String? = null,
         val avatarKey: String? = null,
         val isIncoming: Boolean,
         val startedAtElapsedMs: Long,

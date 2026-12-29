@@ -72,7 +72,9 @@ fun IslandTabScreen(
     onOpenSearch: () -> Unit,
     onUpdate: ((AuraSettings) -> AuraSettings) -> Unit,
     onNavigateWizard: () -> Unit,
-    onTriggerDemoOnIsland: (PreviewDemoMode) -> Unit
+    onTriggerDemoOnIsland: (PreviewDemoMode) -> Unit,
+    onShowAllPreview: () -> Unit,
+    onClearIsland: () -> Unit
 ) {
     val c = CupertinoTheme.colors
     val overlayReady = permissions.accessibilityEnabled || permissions.overlayPermissionGranted
@@ -80,7 +82,7 @@ fun IslandTabScreen(
 
     CupertinoScaffold(
         title = "AuraIsland",
-        subtitle = if (isTurkish) "v2.0.0 · Dinamik Ada Kontrol Merkezi" else "v2.0.0 · Dynamic Island Control Center",
+        subtitle = if (isTurkish) "v2.1.0 · Dinamik Ada Kontrol Merkezi" else "v2.1.0 · Dynamic Island Control Center",
         trailingAction = {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.blue)
@@ -259,6 +261,46 @@ fun IslandTabScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.blue.copy(alpha = 0.16f))
+                            .clickable { onShowAllPreview() }
+                            .padding(vertical = 11.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isTurkish) "Hepsini birlikte göster" else "Show all together",
+                            color = c.blue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.red.copy(alpha = 0.14f))
+                            .clickable { onClearIsland() }
+                            .padding(vertical = 11.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isTurkish) "Temizle" else "Clear",
+                            color = c.red,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
             }

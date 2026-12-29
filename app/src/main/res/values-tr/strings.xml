@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">AuraIsland</string>
     <string name="accessibility_service_label">AuraIsland Dinamik Ada Servisi</string>
-    <string name="accessibility_service_description">Kamera deliğinizin çevresinde ultra akıcı Dinamik Ada katmanını gösterir, tam ekran video ve oyunlarda otomatik gizlenir ve ekran görüntüsü/ekran kilitleme jestlerini destekler. İnternet izni olmadan %100 çevrimdışı çalışır.</string>
+    <string name="accessibility_service_description">Kamera deliğinizin çevresinde ultra akıcı Dinamik Ada katmanını gösterir, tam ekran video ve oyunlarda otomatik gizlenir ve ekran görüntüsü/ekran kilitleme jestlerini destekler. Hiçbir kullanıcı verisi cihaz dışına gönderilmez (internet yalnızca isteğe bağlı GitHub sürüm kontrolü için kullanılır).</string>
     <string name="notification_listener_label">AuraIsland Bildirimler ve Medya</string>
     <string name="fallback_channel_name">AuraIsland Katmanı</string>
     <string name="fallback_notification_title">AuraIsland çalışıyor</string>
-    <string name="fallback_notification_text">Yedek overlay modunda aktif (çevrimdışı, düşük pil tüketimi)</string>
+    <string name="fallback_notification_text">Yedek overlay modunda aktif (düşük pil tüketimi)</string>
 </resources>

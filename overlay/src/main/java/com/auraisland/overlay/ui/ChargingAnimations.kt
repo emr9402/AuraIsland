@@ -243,3 +243,77 @@ private fun ClassicIosBattery(
         )
     }
 }
+
+/**
+ * Full-card background liquid green wave glow flowing smoothly from the right edge
+ * for the redesigned Expanded Charging Card.
+ */
+@Composable
+fun ChargingRightWaveGlow(
+    level: Int,
+    accentColor: Color,
+    isCharging: Boolean,
+    isAnimating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val phase: Float
+    if (isAnimating && isCharging) {
+        val transition = rememberInfiniteTransition(label = "charge_right_wave")
+        val p by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "right_wave_phase"
+        )
+        phase = p
+    } else {
+        phase = 0.6f
+    }
+
+    val fillRatio = (level.coerceIn(12, 100) / 100f)
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val waveStartX = w * (1f - (fillRatio * 0.58f).coerceIn(0.24f, 0.62f))
+        val amp = (w * 0.032f).coerceAtLeast(6f)
+
+        // Ambient soft right-edge glow
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0.0f to Color.Transparent,
+                0.45f to accentColor.copy(alpha = 0.08f),
+                1.0f to accentColor.copy(alpha = 0.36f)
+            )
+        )
+
+        // Flowing liquid green wave silhouette from right
+        val path = Path().apply {
+            moveTo(w, 0f)
+            var y = 0f
+            while (y <= h + 4f) {
+                val waveX = waveStartX + sin((y / h * 2.4f * PI) + phase).toFloat() * amp
+                lineTo(waveX, y)
+                y += 5f
+            }
+            lineTo(w, h)
+            close()
+        }
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.0f to accentColor.copy(alpha = 0.14f),
+                    0.5f to accentColor.copy(alpha = 0.28f),
+                    1.0f to accentColor.copy(alpha = 0.48f)
+                ),
+                startX = waveStartX - amp,
+                endX = w
+            )
+        )
+    }
+}
+

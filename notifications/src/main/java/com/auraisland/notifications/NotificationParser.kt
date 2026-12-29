@@ -186,7 +186,13 @@ class NotificationParser(
                 id = "call_${sbn.key}",
                 key = sbn.key,
                 callerName = title.ifEmpty { senderName ?: appName },
-                subtitle = messageText.ifEmpty { if (answerIntent != null) "Gelen Arama" else "Arama Sürüyor" },
+                subtitle = messageText.ifEmpty {
+                    if (pkg.contains("whatsapp", ignoreCase = true)) "WhatsApp sesli arama"
+                    else if (answerIntent != null) "Gelen Arama"
+                    else "Arama Sürüyor"
+                },
+                appName = appName,
+                packageName = pkg,
                 avatarKey = avatarKey,
                 isIncoming = answerIntent != null,
                 startedAtElapsedMs = SystemClock.elapsedRealtime(),

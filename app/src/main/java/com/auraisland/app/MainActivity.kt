@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
                 onStartStopwatch = { container.stopwatchController.toggleStopwatch() },
                 onStartQuickTimer = { ms -> container.stopwatchController.startTimer(ms) },
                 onTriggerDemoOnIsland = { demo -> triggerDemoOnRealIsland(demo) },
+                onShowAllPreview = { showAllDemoBundleOnRealIsland() },
+                onClearIsland = { container.stateEngine.clearAllActivities() },
                 onTestStudioOnIsland = { cfg -> testStudioOnRealIsland(cfg) },
                 onTestAnimation = {
                     val activity = DemoActivityFactory.build(PreviewDemoMode.MEDIA, container.settingsRepository.settings.value)
@@ -130,8 +132,22 @@ class MainActivity : ComponentActivity() {
         val activity = DemoActivityFactory.build(demo, container.settingsRepository.settings.value)
         val expand = demo == PreviewDemoMode.DOCK || demo == PreviewDemoMode.CHARGING ||
             demo == PreviewDemoMode.EARBUDS || demo == PreviewDemoMode.OVER_EAR ||
-            demo == PreviewDemoMode.CAR || demo == PreviewDemoMode.CALL
+            demo == PreviewDemoMode.CAR || demo == PreviewDemoMode.CALL ||
+            demo == PreviewDemoMode.MEDIA || demo == PreviewDemoMode.WHATSAPP ||
+            demo == PreviewDemoMode.FACE_ID
         container.stateEngine.postActivity(activity, autoDismissAfterMs = 6_000L, autoExpand = expand)
+    }
+
+    private fun showAllDemoBundleOnRealIsland() {
+        val container = (application as AuraIslandApp).container
+        val settings = container.settingsRepository.settings.value
+        val media = DemoActivityFactory.build(PreviewDemoMode.MEDIA, settings)
+        val timer = DemoActivityFactory.build(PreviewDemoMode.TIMER, settings)
+        val charging = DemoActivityFactory.build(PreviewDemoMode.CHARGING, settings)
+        container.stateEngine.postMultiActivityBundle(
+            bundle = listOf(media, timer, charging),
+            autoDismissAfterMs = 10_000L
+        )
     }
 
     private fun testStudioOnRealIsland(cfg: CustomDesignConfig) {

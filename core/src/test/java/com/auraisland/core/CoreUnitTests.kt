@@ -231,4 +231,146 @@ class CoreUnitTests {
         assertFalse(UpdateChecker.isNewerVersion("v2.0.0", "2.0.0"))
         assertFalse(UpdateChecker.isNewerVersion("v1.9.9", "2.0.0"))
     }
+
+    @Test
+    fun islandLayoutMath_huaweiP40LeftEdgeExpandsStrictlyRightWithoutClipping() {
+        val p40Settings = AuraSettings(
+            detectedAnchor = com.auraisland.core.model.AnchorMode.LEFT_EDGE,
+            cutoutEdgeMarginDp = 12f,
+            cutoutWidthDp = 64f,
+            compactWidthDp = 112f,
+            wideExpandedCard = true
+        )
+        val media = LiveActivity.MediaActivity(
+            packageName = "com.spotify.music",
+            title = "Midnight City",
+            artist = "M83",
+            isPlaying = true,
+            durationMs = 250_000L,
+            positionMs = 105_000L,
+            positionUpdatedAtElapsedMs = 0L
+        )
+        val timer = LiveActivity.TimerActivity(
+            label = "Kahve",
+            endAtElapsedMs = 60_000L,
+            totalDurationMs = 60_000L,
+            remainingMsWhenPaused = 60_000L,
+            isRunning = true
+        )
+        listOf(360f, 412f, 440f).forEach { screenW ->
+            val idle = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.IDLE, null, p40Settings, screenW)
+            val compact = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.COMPACT, media, p40Settings, screenW)
+            val minimal = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.MINIMAL, timer, p40Settings, screenW)
+            val expanded = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.EXPANDED, media, p40Settings, screenW)
+
+            listOf(idle, compact, minimal, expanded).forEach { b ->
+                assertTrue("Left out of bounds ($b) on width $screenW", b.leftDp >= 4f)
+                assertTrue("Right out of bounds ($b) on width $screenW", b.rightDp <= screenW - 4f)
+            }
+            assertEquals("P40 left edge must stay locked between IDLE and COMPACT", idle.leftDp, compact.leftDp, 0.01f)
+            assertTrue("P40 must expand strictly rightward", compact.rightDp > idle.rightDp)
+        }
+    }
+
+    @Test
+    fun islandLayoutMath_centerDevicesA17A36S25UltraStayWithinBounds() {
+        val media = LiveActivity.MediaActivity(
+            packageName = "com.spotify.music",
+            title = "Midnight City",
+            artist = "M83",
+            isPlaying = true,
+            durationMs = 250_000L,
+            positionMs = 105_000L,
+            positionUpdatedAtElapsedMs = 0L
+        )
+        val faceId = LiveActivity.FaceIdActivity(status = com.auraisland.core.model.FaceIdStatus.UNLOCKED)
+
+        // Galaxy A17 5G (360dp), A36 5G (384dp), S25 Ultra (412dp, 440dp)
+        listOf(360f, 384f, 412f, 440f).forEach { screenW ->
+            listOf(true, false).forEach { wide ->
+                val settings = AuraSettings(
+                    detectedAnchor = com.auraisland.core.model.AnchorMode.CENTER,
+                    compactWidthDp = 120f,
+                    wideExpandedCard = wide
+                )
+                listOf(IslandMode.IDLE, IslandMode.COMPACT, IslandMode.MINIMAL, IslandMode.EXPANDED).forEach { mode ->
+                    val b = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(mode, media, settings, screenW)
+                    assertTrue("Center left out of bounds ($b) on $screenW wide=$wide mode=$mode", b.leftDp >= 4f)
+                    assertTrue("Center right out of bounds ($b) on $screenW wide=$wide mode=$mode", b.rightDp <= screenW - 4f)
+                }
+                val faceBounds = com.auraisland.core.layout.IslandLayoutMath.computeHorizontalBoundsDp(IslandMode.EXPANDED, faceId, settings, screenW)
+                assertEquals(150f, faceBounds.widthDp, 0.01f)
+                assertEquals(screenW / 2f, (faceBounds.leftDp + faceBounds.rightDp) / 2f, 0.5f)
+            }
+        }
+    }
+
+    @Test
+    fun islandStateEngine_multiActivityBundleAndClearAll() = runTest {
+        val engine = IslandStateEngine(this)
+        val media = LiveActivity.MediaActivity(
+            packageName = "com.spotify.music",
+            title = "Midnight City",
+            artist = "M83",
+            isPlaying = true,
+            durationMs = 250_000L,
+            positionMs = 105_000L,
+            positionUpdatedAtElapsedMs = 0L
+        )
+        val timer = LiveActivity.TimerActivity(
+            label = "Kahve",
+            endAtElapsedMs = 60_000L,
+            totalDurationMs = 60_000L,
+            remainingMsWhenPaused = 60_000L,
+            isRunning = true
+        )
+        val charging = LiveActivity.ChargingActivity(level = 76, isCharging = true, isFastCharging = true)
+
+        engine.postMultiActivityBundle(listOf(media, timer, charging), autoDismissAfterMs = 10_000L)
+        assertEquals(IslandMode.MINIMAL, engine.uiState.value.mode)
+        assertNotNull(engine.uiState.value.primaryActivity)
+        assertNotNull(engine.uiState.value.secondaryActivity)
+
+        engine.clearAllActivities()
+        assertEquals(IslandMode.IDLE, engine.uiState.value.mode)
+        assertNull(engine.uiState.value.primaryActivity)
+        assertNull(engine.uiState.value.secondaryActivity)
+    }
+
+    @Test
+    fun updateChecker_parseJsonAndOfflineErrorSafety() = runTest {
+        val newerJson = """
+            {
+              "tag_name": "v2.5.0",
+              "body": "Performans iyileştirmeleri",
+              "html_url": "https://github.com/emr9402/AuraIsland/releases/tag/v2.5.0",
+              "assets": [
+                {
+                  "name": "AuraIsland-v2.5.0.apk",
+                  "browser_download_url": "https://github.com/emr9402/AuraIsland/releases/download/v2.5.0/AuraIsland-v2.5.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = UpdateChecker.parseReleaseJson(newerJson, currentVersion = "2.1.0")
+        assertNotNull(parsed)
+        assertEquals("2.5.0", parsed?.versionName)
+        assertTrue(parsed?.apkDownloadUrl?.endsWith(".apk") == true)
+
+        val older = UpdateChecker.parseReleaseJson(newerJson, currentVersion = "3.0.0")
+        assertNull(older)
+
+        val same = UpdateChecker.parseReleaseJson(newerJson, currentVersion = "2.5.0")
+        assertNull(same)
+
+        val malformed = UpdateChecker.parseReleaseJson("{invalid json", currentVersion = "2.1.0")
+        assertNull(malformed)
+
+        val offlineResult = UpdateChecker.checkLatestRelease(
+            currentVersion = "2.1.0",
+            endpointUrl = "http://127.0.0.1:1/unreachable",
+            timeoutMs = 400
+        )
+        assertNull(offlineResult)
+    }
 }

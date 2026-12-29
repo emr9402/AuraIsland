@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Vibration
@@ -217,7 +217,7 @@ fun BehaviorTabScreen(
                 title = if (isTurkish) "Ada İçinde Hızlı Yanıt" else "Inline Quick Reply",
                 checked = settings.enableInlineQuickReply,
                 onCheckedChange = { on -> onUpdate { it.copy(enableInlineQuickReply = on) } },
-                icon = Icons.Rounded.Reply,
+                icon = Icons.AutoMirrored.Rounded.Reply,
                 iconColor = c.green
             )
         }

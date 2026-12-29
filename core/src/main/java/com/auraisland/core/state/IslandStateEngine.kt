@@ -98,6 +98,34 @@ class IslandStateEngine(
     }
 
     @Synchronized
+    fun clearAllActivities() {
+        transientJobs.values.forEach { it.cancel() }
+        transientJobs.clear()
+        cancelAutoCollapse()
+        activities.clear()
+        preferredPrimaryId = null
+        isExpanded = false
+        _uiState.value = _uiState.value.copy(isInlineReplyFocused = false)
+        recomputeState()
+    }
+
+    @Synchronized
+    fun postMultiActivityBundle(bundle: List<LiveActivity>, autoDismissAfterMs: Long? = null) {
+        clearAllActivities()
+        bundle.forEach { act ->
+            activities[act.id] = act
+            if (autoDismissAfterMs != null && autoDismissAfterMs > 0L) {
+                transientJobs[act.id] = scope.launch {
+                    delay(autoDismissAfterMs)
+                    dismissActivity(act.id)
+                }
+            }
+        }
+        isExpanded = false
+        recomputeState()
+    }
+
+    @Synchronized
     fun expand() {
         if (activities.isEmpty()) {
             openQuickDock()

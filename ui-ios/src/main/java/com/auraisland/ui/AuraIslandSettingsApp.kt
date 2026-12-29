@@ -94,6 +94,8 @@ fun AuraIslandSettingsApp(
     onStartStopwatch: () -> Unit,
     onStartQuickTimer: (Long) -> Unit = {},
     onTriggerDemoOnIsland: (PreviewDemoMode) -> Unit = {},
+    onShowAllPreview: () -> Unit = {},
+    onClearIsland: () -> Unit = {},
     onTestStudioOnIsland: (CustomDesignConfig) -> Unit = {},
     onTestAnimation: () -> Unit = {},
     onLanguageChanged: (AppLanguage) -> Unit
@@ -147,7 +149,9 @@ fun AuraIslandSettingsApp(
                             onOpenSearch = { showSearch = true },
                             onUpdate = updateSettings,
                             onNavigateWizard = { navController.navigate(Routes.ONBOARDING) },
-                            onTriggerDemoOnIsland = onTriggerDemoOnIsland
+                            onTriggerDemoOnIsland = onTriggerDemoOnIsland,
+                            onShowAllPreview = onShowAllPreview,
+                            onClearIsland = onClearIsland
                         )
                         1 -> PositionTabScreen(
                             settings = settings,

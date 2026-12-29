@@ -240,6 +240,23 @@ class SystemEventReceiver(
 
         if (isCharging) {
             lastLowBatteryAlertLevel = 100
+            val sysRemainingMs = try {
+                bm?.computeChargeTimeRemaining() ?: -1L
+            } catch (_: Throwable) {
+                -1L
+            }
+            val estimatedChargeTimeMinutes: Int? = when {
+                percent >= 100 -> null
+                sysRemainingMs > 0L -> (sysRemainingMs / 60_000L).toInt().coerceIn(1, 600)
+                else -> {
+                    val minsPerPct = when {
+                        (estimatedWatts ?: 0) >= 40 -> 0.85f
+                        isFastCharge -> 1.25f
+                        else -> 2.1f
+                    }
+                    ((100 - percent) * minsPerPct).roundToInt().coerceIn(1, 600)
+                }
+            }
             val activity = LiveActivity.ChargingActivity(
                 level = percent,
                 isCharging = true,
@@ -248,6 +265,7 @@ class SystemEventReceiver(
                 voltageMv = voltageMv,
                 temperatureTenthsC = tempTenthsC,
                 currentMa = currentMa,
+                estimatedChargeTimeMinutes = estimatedChargeTimeMinutes,
                 isLowBattery = false,
                 animationStyle = settings.chargingAnimationStyle
             )
