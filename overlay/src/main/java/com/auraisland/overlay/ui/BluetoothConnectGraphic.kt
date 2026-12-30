@@ -411,8 +411,12 @@ private fun CircularBatteryRing(
             Text(
                 text = "%$clamped",
                 color = Color.White,
-                fontSize = if (ringSize >= 56.dp) 13.sp else 11.sp,
-                fontWeight = FontWeight.Bold
+                style = TabularNumericStyle.copy(
+                    fontSize = if (ringSize >= 56.dp) 13.sp else 11.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1,
+                softWrap = false
             )
         }
         Spacer(modifier = Modifier.height(3.dp))

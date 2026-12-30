@@ -97,7 +97,7 @@ enum class SpringFlexibility(val dampingDelta: Float) {
 @Serializable
 enum class AnimationSpeed(val stiffness: Float, val baseDamping: Float) {
     SLOW_FLUID(stiffness = 185f, baseDamping = 0.82f),
-    BALANCED(stiffness = 320f, baseDamping = 0.76f),
+    BALANCED(stiffness = 360f, baseDamping = 0.78f),
     FAST(stiffness = 520f, baseDamping = 0.70f);
 
     fun dampingRatio(bounciness: Float): Float {
@@ -203,8 +203,8 @@ data class AuraSettings(
 
     // Visual theme & v2.0 Studio
     val themeStyle: IslandThemeStyle = IslandThemeStyle.OLED_BLACK,
-    val pillTheme: PillThemeStyle = PillThemeStyle.FLUID_GLASS,
-    val cardTheme: CardThemeStyle = CardThemeStyle.MATCH_PILL,
+    val pillTheme: PillThemeStyle = PillThemeStyle.BLACK,
+    val cardTheme: CardThemeStyle = CardThemeStyle.PURE_BLACK,
     val deonitOpacity: Float = 0.80f,
     val customDesign: CustomDesignConfig = CustomDesignConfig(),
     val tintColorArgb: Long = 0xFF0A84FF,
@@ -220,7 +220,7 @@ data class AuraSettings(
     // Spring animation physics & behavior
     val expansionLayoutStyle: ExpansionLayoutStyle = ExpansionLayoutStyle.DROPLET,
     val autoPreviewOnLayoutChange: Boolean = true,
-    val animationSpeed: AnimationSpeed = AnimationSpeed.SLOW_FLUID,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.BALANCED,
     val springFlexibility: SpringFlexibility = SpringFlexibility.NORMAL,
     val bounciness: Float = 0.35f,
     val autoCollapseSeconds: Int = 6,

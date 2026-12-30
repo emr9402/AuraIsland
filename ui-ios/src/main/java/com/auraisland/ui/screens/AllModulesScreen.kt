@@ -1,7 +1,6 @@
 package com.auraisland.ui.screens
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
@@ -14,8 +13,6 @@ import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import com.auraisland.core.model.AuraSettings
 import com.auraisland.ui.components.CupertinoDivider
@@ -38,11 +35,8 @@ fun AllModulesScreen(
     CupertinoScaffold(
         title = if (isTurkish) "Tüm Modüller ($activeCount/$totalCount)" else "All Modules ($activeCount/$totalCount)",
         subtitle = if (isTurkish) "Adada çalışacak her modülü ayrı ayrı yönetin" else "Toggle each live activity module independently",
-        trailingAction = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.blue)
-            }
-        }
+        backLabel = if (isTurkish) "Modüller" else "Modules",
+        onBack = onBack
     ) {
         CupertinoGroupedSection(header = if (isTurkish) "Ana Anahtar" else "Master Switch") {
             CupertinoSwitchRow(

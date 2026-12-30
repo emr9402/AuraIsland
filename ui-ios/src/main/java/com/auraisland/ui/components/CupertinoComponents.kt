@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +62,7 @@ fun CupertinoScaffold(
     subtitle: String? = null,
     backLabel: String? = null,
     onBack: (() -> Unit)? = null,
+    bottomContentPadding: Dp = if (onBack == null) 104.dp else 32.dp,
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -122,7 +127,7 @@ fun CupertinoScaffold(
                 Text(
                     text = title,
                     color = c.label,
-                    fontSize = 32.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
                     maxLines = 1,
@@ -138,13 +143,13 @@ fun CupertinoScaffold(
                 Text(
                     text = subtitle,
                     color = c.secondaryLabel,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     letterSpacing = (-0.1).sp
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
             content()
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.navigationBarsPadding().height(bottomContentPadding))
         }
     }
 }
@@ -157,9 +162,23 @@ fun CupertinoSearchCircleButton(
     val c = CupertinoTheme.colors
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(38.dp)
             .clip(CircleShape)
-            .background(c.card)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xD82C2C32), Color(0xB816161A))
+                )
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.08f)
+                    )
+                ),
+                shape = CircleShape
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -171,7 +190,7 @@ fun CupertinoSearchCircleButton(
             imageVector = Icons.Rounded.Search,
             contentDescription = "Search",
             tint = c.blue,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -183,6 +202,7 @@ fun CupertinoGroupedSection(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = CupertinoTheme.colors
+    val cardShape = RoundedCornerShape(18.dp)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (!header.isNullOrBlank()) {
             Text(
@@ -197,8 +217,18 @@ fun CupertinoGroupedSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(c.card),
+                .clip(cardShape)
+                .background(c.card)
+                .border(
+                    width = 0.6.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.03f)
+                        )
+                    ),
+                    shape = cardShape
+                ),
             content = content
         )
         if (!footer.isNullOrBlank()) {
@@ -372,15 +402,32 @@ fun CupertinoSwitch(
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
         label = "switch_thumb"
     )
+    val switchShape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = Modifier
             .size(width = 51.dp, height = 31.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(trackColor)
+            .clip(switchShape)
+            .background(
+                if (checked) {
+                    Brush.verticalGradient(listOf(Color(0xFF42DC69), Color(0xFF28B94E)))
+                } else {
+                    Brush.verticalGradient(listOf(trackColor, trackColor))
+                }
+            )
+            .border(
+                width = 0.6.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (checked) 0.34f else 0.14f),
+                        Color.White.copy(alpha = 0.06f)
+                    )
+                ),
+                shape = switchShape
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -556,19 +603,22 @@ fun <T> CupertinoSegmentedControl(
 ) {
     if (items.isEmpty()) return
     val selectedIndex = items.indexOf(selectedItem).coerceAtLeast(0)
+    val trackShape = RoundedCornerShape(12.dp)
+    val pillShape = RoundedCornerShape(10.dp)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF2C2C2E))
+            .height(36.dp)
+            .clip(trackShape)
+            .background(Color(0xFF222226))
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), trackShape)
             .padding(2.dp)
     ) {
         val segmentWidth = maxWidth / items.size
         val pillOffset by animateDpAsState(
             targetValue = segmentWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
             label = "segmented_pill_offset"
         )
 
@@ -577,8 +627,19 @@ fun <T> CupertinoSegmentedControl(
                 .offset { IntOffset(pillOffset.roundToPx(), 0) }
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(7.dp))
-                .background(Color(0xFF636366))
+                .clip(pillShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f))
+                    )
+                )
+                .border(
+                    width = 0.6.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
+                    ),
+                    shape = pillShape
+                )
         )
 
         Row(modifier = Modifier.fillMaxSize()) {

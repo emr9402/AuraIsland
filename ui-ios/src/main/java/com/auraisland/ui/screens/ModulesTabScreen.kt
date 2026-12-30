@@ -67,7 +67,7 @@ import com.auraisland.ui.theme.CupertinoTheme
 @Composable
 fun ModulesTabScreen(
     settings: AuraSettings,
-    appVersionName: String = "3.1.0",
+    appVersionName: String = "3.2.0",
     isTurkish: Boolean,
     bluetoothPermissionGranted: Boolean,
     onOpenSearch: () -> Unit,

@@ -1,9 +1,9 @@
-# AuraIsland v3.1.0 🏝️
+# AuraIsland v3.2.0 🏝️
 
-> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için ultra akıcı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), **zarif iPhone oranlı açık kartlar**, **4 açılma düzeni**, **5 kademeli ışık hüzmeli fener**, **3D küre Yüz Tanıma** ve %100 OLED koyu **iOS Settings (Inter font)** tasarımlı açık kaynaklı Dinamik Ada uygulaması.
+> **Türkçe | English** — Samsung, Huawei (EMUI / HarmonyOS - GMS'siz), Xiaomi ve tüm Android 9–15 cihazlar için 120Hz GPU hızlandırmalı, 0 FPS boşta pil korumalı, %100 GMS'siz, **akıllı kenar kamera çapalı** (Huawei P40/P40 Pro uyumlu), **sabit `MATCH_PARENT` + `Region` dokunma pencereli**, **yatay kaydırmalı (swipe) çoklu modül geçişli** ve **iOS 26 Liquid Glass** tasarımlı açık kaynaklı Dinamik Ada uygulaması.
 
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028--35)-34C759?logo=android)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Release-v3.1.0-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v3.1.0)
+[![Version](https://img.shields.io/badge/Release-v3.2.0-0A84FF)](https://github.com/emr9402/AuraIsland/releases/tag/v3.2.0)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4)](https://developer.android.com/jetpack/compose)
 [![Zero GMS](https://img.shields.io/badge/GMS%20%2F%20Firebase-Zero-success)](#-gizlilik--privacy)
@@ -11,7 +11,18 @@
 
 ---
 
-## 🆕 v3.1.0 Yenilikleri (What's New)
+## 🆕 v3.2.0 Yenilikleri (What's New)
+
+- **120Hz GPU Motoru & Sıfır Üst Ada Bozulması:** Animasyon karelerinde ve sayaç güncellemelerinde `WindowManager.updateViewLayout()` tamamen kaldırıldı. Açılma, kapanma ve damla düşüşü tamamen `graphicsLayer` + `drawWithCache` ve `SpringSpec(0.78f, 360f)` ile GPU üzerinde akar.
+- **Sabit `MATCH_PARENT` Kapsayıcı + `Region` Proxy Penceresi:** `WRAP_CONTENT` kaynaklı kesilme ve klavye açıkken/kapalıyken kayma sorunu `SOFT_INPUT_ADJUST_NOTHING`, `fitInsetsTypes = 0` ve yalnızca ada sınırını kapsayan dokunma `Region` penceresiyle kökten çözüldü.
+- **0 FPS Boşta Modu & AMOLED Pil Koruması:** Ekran kapandığında veya ada boştayken Compose yaşam döngüsü durdurulur (`0 FPS`, %0 GPU/CPU). Varsayılan tema `#000000` saf OLED siyah, canlı bulanıklık yalnızca açık kartta aktiftir.
+- **Sabit Genişlikli Rakamlar (`tnum`) & Kamera Kilitlemesi:** Tüm sayaç, süre, pil yüzdesi ve skor değerleri `fontFeatureSettings = "tnum"` ile titremeden akar; kompakt hapta sol/sağ içerik `Modifier.weight(1f)` + `maxLines = 1` + `Ellipsis` ile kamera boşluğunun iki yanına kilitlenir.
+- **Sağdaki Sekme Butonu Kaldırıldı → Yatay Kaydırma (Swipe):** Hem kompakt hapta hem geniş kartta sola/sağa kaydırarak aktif modüller arasında yumuşak geçiş yapılır.
+- **Boşluksuz Kartlar & Dengeli Inter Tipografi:** Bildirim, WhatsApp ve Zil kartlarında `wrapContentHeight()` kullanılır (`15.sp SemiBold` başlık, `14.sp / 19.sp` mesaj gövdesi, `14/12 dp` boşluk). Saniye sayaçları izole edilerek tüm kartın yeniden çizimi önlendi.
+- **iOS 26 Liquid Glass Eşlikçi Arayüzü:** Alt tarafta `RoundedCornerShape(32.dp)` yüzen koyu cam kapsül bar, aktif sekme altında kayan yarı saydam Liquid Glass hap göstergesi, `18.dp` ince üst ışıklı gruplanmış kartlar, cam parlaklığında Cupertino anahtarlar, `34.sp Bold` büyük başlık ve yüzen dairesel `🔍` arama butonu.
+- **Sabit İmza:** `aura-release.jks` sabit imzası ve `versionCode 30200` ile `v3.1.0` üzerine sorunsuz güncellenir.
+
+## 🆕 v3.1.0 Yenilikleri
 
 - **Küçültülmüş Zarif iPhone Kart Oranları:** Varsayılan açık kart genişliği `296 dp` (`wideExpandedCard = false`), `14 dp` iç boşluk, dengeli yükseklikler (Müzik `154 dp`, Bildirim/WhatsApp `124 dp`, Şarj `90 dp`, Arama `88 dp`).
 - **Tam Boyut & Yazı Özelleştirme (`Görünüm` & `Konum`):** `Dar (272 dp) | Normal (296 dp) | Tam Geniş` iOS Segmented Control, `Geniş Kart` anahtarı, `240–360 dp` genişlik sürgüsü (`−`/`+`), `Açık Kart Ölçeği` (`Küçük/Normal/Büyük`) ve `Yazı Boyutu` (`Küçük/Normal/Büyük`).

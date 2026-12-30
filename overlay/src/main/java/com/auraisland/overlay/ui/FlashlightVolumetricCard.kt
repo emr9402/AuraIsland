@@ -282,8 +282,12 @@ fun ExpandedFlashlightVolumetricCard(
                     Text(
                         text = if (currentLevel > 0) "%${activity.brightnessPercent}" else "Kapalı",
                         color = if (currentLevel > 0) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.7f),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        style = TabularNumericStyle.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1,
+                        softWrap = false
                     )
                     if (!activity.supportsVariableStrength && currentLevel > 0) {
                         Text("· Açık", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)

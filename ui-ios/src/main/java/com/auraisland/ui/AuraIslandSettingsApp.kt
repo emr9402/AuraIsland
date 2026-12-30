@@ -1,21 +1,26 @@
 package com.auraisland.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -25,11 +30,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
@@ -89,7 +94,7 @@ fun AuraIslandSettingsApp(
     settingsRepository: SettingsRepository,
     presetRepository: DevicePresetRepository,
     permissions: PermissionStatus,
-    appVersionName: String = "3.1.0",
+    appVersionName: String = "3.2.0",
     bluetoothPermissionGranted: Boolean = false,
     updateInfo: UpdateInfo? = null,
     updateDownloadProgress: Float? = null,
@@ -150,23 +155,12 @@ fun AuraIslandSettingsApp(
                     )
                 }
                 composable(Routes.TABS) {
-                    Scaffold(
-                        containerColor = c.background,
-                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = {
-                            IosBottomTabBar(
-                                selectedTab = selectedTab,
-                                isTurkish = isTurkish,
-                                onSelectTab = { selectedTab = it }
-                            )
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(c.background)
-                                .padding(innerPadding)
-                        ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(c.background)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             when (selectedTab) {
                                 0 -> IslandTabScreen(
                                     settings = settings,
@@ -224,6 +218,12 @@ fun AuraIslandSettingsApp(
                                 )
                             }
                         }
+                        Ios26LiquidGlassTabBar(
+                            selectedTab = selectedTab,
+                            isTurkish = isTurkish,
+                            onSelectTab = { selectedTab = it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
                 }
                 composable(Routes.STUDIO) {
@@ -297,64 +297,120 @@ fun AuraIslandSettingsApp(
 }
 
 @Composable
-private fun IosBottomTabBar(
+private fun Ios26LiquidGlassTabBar(
     selectedTab: Int,
     isTurkish: Boolean,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = CupertinoTheme.colors
-    val tabs = listOf(
-        Triple(0, Icons.Rounded.AutoAwesome, if (isTurkish) "Ada" else "Island"),
-        Triple(1, Icons.Rounded.CenterFocusStrong, if (isTurkish) "Konum" else "Position"),
-        Triple(2, Icons.Rounded.Palette, if (isTurkish) "Görünüm" else "Style"),
-        Triple(3, Icons.Rounded.Tune, if (isTurkish) "Davranış" else "Behavior"),
-        Triple(4, Icons.Rounded.Widgets, if (isTurkish) "Modüller" else "Modules")
-    )
+    val tabs = remember(isTurkish) {
+        listOf(
+            Triple(0, Icons.Rounded.AutoAwesome, if (isTurkish) "Ada" else "Island"),
+            Triple(1, Icons.Rounded.CenterFocusStrong, if (isTurkish) "Konum" else "Position"),
+            Triple(2, Icons.Rounded.Palette, if (isTurkish) "Görünüm" else "Style"),
+            Triple(3, Icons.Rounded.Tune, if (isTurkish) "Davranış" else "Behavior"),
+            Triple(4, Icons.Rounded.Widgets, if (isTurkish) "Modüller" else "Modules")
+        )
+    }
+    val capsuleShape = RoundedCornerShape(32.dp)
+    val indicatorShape = RoundedCornerShape(28.dp)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0E0E10))
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .height(62.dp)
+            .clip(capsuleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xE01C1C20), Color(0xD6101014))
+                )
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.06f),
+                        Color.White.copy(alpha = 0.14f)
+                    )
+                ),
+                shape = capsuleShape
+            )
+            .padding(4.dp)
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF2C2C2E))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(58.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { (idx, icon, label) ->
-                val selected = idx == selectedTab
-                val tint = if (selected) c.blue else Color(0xFF8E8E93)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onSelectTab(idx) }
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val tabWidth = maxWidth / tabs.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedTab,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+                label = "liquid_glass_tab_indicator"
+            )
+
+            // Sliding translucent Liquid Glass active pill indicator
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(indicatorShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.20f),
+                                Color.White.copy(alpha = 0.08f)
+                            )
+                        )
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = label,
-                        color = tint,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        letterSpacing = (-0.1).sp,
-                        maxLines = 1,
-                        softWrap = false
+                    .border(
+                        width = 0.7.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.34f),
+                                Color.White.copy(alpha = 0.06f)
+                            )
+                        ),
+                        shape = indicatorShape
                     )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { (idx, icon, label) ->
+                    val selected = idx == selectedTab
+                    val tint = if (selected) c.blue else Color(0xFF9E9EA6)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelectTab(idx) }
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            letterSpacing = (-0.1).sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }

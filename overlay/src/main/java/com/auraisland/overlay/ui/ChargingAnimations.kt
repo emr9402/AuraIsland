@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -73,23 +74,25 @@ private fun FluidWaveBattery(
     color: Color,
     modifier: Modifier
 ) {
+    val outline = remember { Path() }
+    val wavePath = remember { Path() }
+
     Canvas(modifier = modifier) {
         val stroke = 2.dp.toPx()
         val rectW = size.width
         val rectH = size.height
         val cr = rectH / 3f
 
-        val outline = Path().apply {
-            addRoundRect(
-                androidx.compose.ui.geometry.RoundRect(
-                    left = stroke / 2f,
-                    top = stroke / 2f,
-                    right = rectW - stroke / 2f,
-                    bottom = rectH - stroke / 2f,
-                    cornerRadius = CornerRadius(cr, cr)
-                )
+        outline.reset()
+        outline.addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                left = stroke / 2f,
+                top = stroke / 2f,
+                right = rectW - stroke / 2f,
+                bottom = rectH - stroke / 2f,
+                cornerRadius = CornerRadius(cr, cr)
             )
-        }
+        )
 
         // Background shell
         drawRoundRect(
@@ -101,17 +104,16 @@ private fun FluidWaveBattery(
         clipPath(outline) {
             val fillTop = rectH * (1f - fraction.coerceAtLeast(0.12f))
             val amp = (rectH * 0.11f).coerceAtLeast(2.5f)
-            val wavePath = Path().apply {
-                moveTo(0f, rectH)
-                var x = 0f
-                while (x <= rectW + 4f) {
-                    val y = fillTop + sin((x / rectW * 2.5f * PI) + progress * 2f * PI).toFloat() * amp
-                    lineTo(x, y)
-                    x += 4f
-                }
-                lineTo(rectW, rectH)
-                close()
+            wavePath.reset()
+            wavePath.moveTo(0f, rectH)
+            var x = 0f
+            while (x <= rectW + 4f) {
+                val y = fillTop + sin((x / rectW * 2.5f * PI) + progress * 2f * PI).toFloat() * amp
+                wavePath.lineTo(x, y)
+                x += 4f
             }
+            wavePath.lineTo(rectW, rectH)
+            wavePath.close()
             drawPath(
                 path = wavePath,
                 brush = Brush.verticalGradient(
@@ -274,6 +276,7 @@ fun ChargingRightWaveGlow(
     }
 
     val fillRatio = (level.coerceIn(12, 100) / 100f)
+    val wavePath = remember { Path() }
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -291,19 +294,18 @@ fun ChargingRightWaveGlow(
         )
 
         // Flowing liquid green wave silhouette from right
-        val path = Path().apply {
-            moveTo(w, 0f)
-            var y = 0f
-            while (y <= h + 4f) {
-                val waveX = waveStartX + sin((y / h * 2.4f * PI) + phase).toFloat() * amp
-                lineTo(waveX, y)
-                y += 5f
-            }
-            lineTo(w, h)
-            close()
+        wavePath.reset()
+        wavePath.moveTo(w, 0f)
+        var y = 0f
+        while (y <= h + 4f) {
+            val waveX = waveStartX + sin((y / h * 2.4f * PI) + phase).toFloat() * amp
+            wavePath.lineTo(waveX, y)
+            y += 5f
         }
+        wavePath.lineTo(w, h)
+        wavePath.close()
         drawPath(
-            path = path,
+            path = wavePath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
                     0.0f to accentColor.copy(alpha = 0.14f),

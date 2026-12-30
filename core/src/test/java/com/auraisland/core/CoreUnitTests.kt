@@ -693,4 +693,77 @@ class CoreUnitTests {
         assertEquals(custom.expandedCardScale, decoded.expandedCardScale)
         assertEquals(custom.cardFontScale, decoded.cardFontScale)
     }
+
+    @Test
+    fun v32_gpuSpringDefaultsOledBatteryAndTouchableRegionMath() = runTest {
+        val defaults = AuraSettings()
+        assertEquals(com.auraisland.core.model.AnimationSpeed.BALANCED, defaults.animationSpeed)
+        assertEquals(360f, defaults.animationSpeed.stiffness, 0.01f)
+        assertEquals(0.78f, defaults.animationSpeed.baseDamping, 0.01f)
+        assertEquals(PillThemeStyle.BLACK, defaults.pillTheme)
+        assertEquals(com.auraisland.core.model.CardThemeStyle.PURE_BLACK, defaults.cardTheme)
+
+        val defaultBattery = com.auraisland.core.battery.BatteryAdvisor.evaluate(defaults)
+        assertTrue("Default v3.2 OLED settings should score >= 65 (GOOD), got ${defaultBattery.score}", defaultBattery.score >= 65)
+        assertEquals(com.auraisland.core.battery.BatteryRating.GOOD, defaultBattery.rating)
+
+        val media = LiveActivity.MediaActivity(
+            packageName = "com.spotify.music",
+            title = "Track",
+            artist = "Artist",
+            isPlaying = true,
+            durationMs = 180_000L,
+            positionMs = 10_000L,
+            positionUpdatedAtElapsedMs = 0L
+        )
+        val charging = LiveActivity.ChargingActivity(level = 76, isCharging = true, isFastCharging = true)
+
+        val anchors = listOf(
+            com.auraisland.core.model.AnchorMode.CENTER,
+            com.auraisland.core.model.AnchorMode.LEFT_EDGE,
+            com.auraisland.core.model.AnchorMode.RIGHT_EDGE
+        )
+        val modes = listOf(IslandMode.IDLE, IslandMode.COMPACT, IslandMode.MINIMAL, IslandMode.EXPANDED)
+        for (screenW in listOf(360f, 412f)) {
+            for (anchor in anchors) {
+                val s = defaults.copy(detectedAnchor = anchor)
+                for (mode in modes) {
+                    val primary = if (mode == IslandMode.IDLE) null else media
+                    val rect = com.auraisland.core.layout.IslandLayoutMath.computeTouchableRectDp(
+                        mode = mode,
+                        primary = primary,
+                        settings = s,
+                        screenWidthDp = screenW,
+                        hasMultiActivities = mode == IslandMode.MINIMAL
+                    )
+                    assertTrue("leftDp >= 0 for $anchor/$mode/$screenW", rect.leftDp >= 0f)
+                    assertTrue("rightDp <= $screenW for $anchor/$mode/$screenW", rect.rightDp <= screenW)
+                    assertTrue("rightDp > leftDp for $anchor/$mode/$screenW", rect.rightDp > rect.leftDp)
+                    assertTrue("bottomDp > topDp for $anchor/$mode/$screenW", rect.bottomDp > rect.topDp)
+                    if (mode != IslandMode.EXPANDED) {
+                        assertTrue(
+                            "Compact touch rect must stay narrower than screen for $anchor/$mode/$screenW",
+                            (rect.rightDp - rect.leftDp) < screenW
+                        )
+                    }
+                }
+            }
+        }
+
+        // Compact & minimal modes share unified pill width (no secondary bubble button)
+        val compactW = com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.COMPACT, media, defaults, 412f)
+        val minimalW = com.auraisland.core.layout.IslandLayoutMath.computeTargetWidthDp(IslandMode.MINIMAL, media, defaults, 412f)
+        assertEquals(compactW, minimalW, 0.01f)
+
+        // Swipe cycling works in COMPACT and MINIMAL modes as well as EXPANDED
+        val engine = IslandStateEngine(this)
+        engine.postMultiActivityBundle(listOf(media, charging))
+        assertEquals(2, engine.uiState.value.activeActivities.size)
+        val firstId = engine.uiState.value.primaryActivity?.id
+        engine.cycleActivity(1)
+        val secondId = engine.uiState.value.primaryActivity?.id
+        assertTrue(firstId != secondId)
+        engine.cycleActivity(-1)
+        assertEquals(firstId, engine.uiState.value.primaryActivity?.id)
+    }
 }

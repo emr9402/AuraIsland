@@ -70,10 +70,10 @@ object IslandLayoutMath {
                 maxCompact.coerceAtMost(safeScreen - 24f)
             }
             IslandMode.MINIMAL -> if (isEdge) {
-                val maxAllowed = (safeScreen - settings.cutoutEdgeMarginDp - 58f).coerceAtLeast(112f)
-                max(minCompact + 16f, cutoutPad + 84f).coerceAtMost(maxAllowed)
+                val maxAllowed = (safeScreen - settings.cutoutEdgeMarginDp - EDGE_SAFE_MARGIN_DP * 2f).coerceAtLeast(120f)
+                max(minCompact + 24f, cutoutPad + 96f).coerceAtMost(maxAllowed)
             } else {
-                (maxCompact - 12f).coerceIn(minCompact, (safeScreen - 68f).coerceAtLeast(minCompact))
+                maxCompact.coerceAtMost(safeScreen - 24f)
             }
             IslandMode.EXPANDED -> when (primary) {
                 is LiveActivity.FaceIdActivity -> (146f * settings.expandedCardScale.factor).coerceIn(128f, 176f)
@@ -222,6 +222,78 @@ object IslandLayoutMath {
             rightSafeWidthDp = (islandRightDp - overlapRight).coerceAtLeast(0f)
         )
     }
+    /**
+     * Computes exact screen-space touchable bounding rectangle in dp enclosing ONLY the active pill
+     * (when IDLE/COMPACT/MINIMAL) or the union of the upper pill and expanded card (when EXPANDED).
+     */
+    fun computeTouchableRectDp(
+        mode: IslandMode,
+        primary: LiveActivity?,
+        settings: AuraSettings,
+        screenWidthDp: Float,
+        measuredExpandedHeightDp: Float? = null,
+        replyBoxOpen: Boolean = false,
+        hasMultiActivities: Boolean = false
+    ): TouchRectDp {
+        val safeScreen = screenWidthDp.coerceAtLeast(320f)
+        val topOffset = computeEffectiveTopOffsetDp(settings)
+        val touchMargin = 4f
+        val isDetached = settings.expansionLayoutStyle != com.auraisland.core.model.ExpansionLayoutStyle.CLASSIC
+
+        val pillMode = if (isDetached && mode == IslandMode.EXPANDED) {
+            if (primary != null) IslandMode.COMPACT else IslandMode.IDLE
+        } else {
+            mode
+        }
+        val pillBounds = computeHorizontalBoundsDp(pillMode, primary, settings, safeScreen)
+        val pillHeight = when (pillMode) {
+            IslandMode.IDLE -> settings.compactHeightDp.coerceIn(28f, 48f)
+            else -> max(settings.compactHeightDp, 34f).coerceAtMost(48f)
+        }
+
+        if (mode != IslandMode.EXPANDED) {
+            return TouchRectDp(
+                leftDp = (pillBounds.leftDp - touchMargin).coerceIn(0f, safeScreen),
+                topDp = (topOffset - touchMargin).coerceAtLeast(0f),
+                rightDp = (pillBounds.rightDp + touchMargin).coerceIn(0f, safeScreen),
+                bottomDp = (topOffset + pillHeight + touchMargin).coerceAtLeast(0f)
+            )
+        }
+
+        val expandedBounds = computeHorizontalBoundsDp(IslandMode.EXPANDED, primary, settings, safeScreen)
+        val estimatedExpandedH = measuredExpandedHeightDp?.takeIf { it >= 40f }
+            ?: computeExpandedHeightDp(primary, settings, replyBoxOpen, hasMultiActivities)
+        val expandedTop = if (isDetached) {
+            topOffset + pillHeight + 10f
+        } else {
+            topOffset
+        }
+        val expandedTopSafePad = if (!isDetached && settings.cutoutPlacementMode == CutoutPlacementMode.OVER_CUTOUT) {
+            (settings.cutoutBottomDp - topOffset + 4f).coerceAtLeast(0f)
+        } else 0f
+
+        val unionLeft = min(pillBounds.leftDp, expandedBounds.leftDp) - touchMargin
+        val unionRight = max(pillBounds.rightDp, expandedBounds.rightDp) + touchMargin
+        val unionTop = topOffset - touchMargin
+        val unionBottom = expandedTop + estimatedExpandedH + expandedTopSafePad + touchMargin
+
+        return TouchRectDp(
+            leftDp = unionLeft.coerceIn(0f, safeScreen),
+            topDp = unionTop.coerceAtLeast(0f),
+            rightDp = unionRight.coerceIn(0f, safeScreen),
+            bottomDp = unionBottom.coerceAtLeast(unionTop)
+        )
+    }
+}
+
+data class TouchRectDp(
+    val leftDp: Float,
+    val topDp: Float,
+    val rightDp: Float,
+    val bottomDp: Float
+) {
+    val widthDp: Float get() = (rightDp - leftDp).coerceAtLeast(0f)
+    val heightDp: Float get() = (bottomDp - topDp).coerceAtLeast(0f)
 }
 
 data class CutoutRectDp(

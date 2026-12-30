@@ -7,12 +7,12 @@ plugins {
 }
 
 val appMajor = 3
-val appMinor = 1
+val appMinor = 2
 val appPatch = 0
 val appVersionName = "$appMajor.$appMinor.$appPatch"
-// Monotonic semantic versionCode: M*10000 + m*100 + p (v3.1.0 -> 30100 > previous v3.0.0 = 30000)
+// Monotonic semantic versionCode: M*10000 + m*100 + p (v3.2.0 -> 30200 > previous v3.1.0 = 30100)
 val appVersionCode = appMajor * 10_000 + appMinor * 100 + appPatch
-val minAllowedVersionCode = 30001 // strictly greater than v3.0.0 (versionCode = 30000)
+val minAllowedVersionCode = 30101 // strictly greater than v3.1.0 (versionCode = 30100)
 require(appVersionCode >= minAllowedVersionCode) {
     "versionCode ($appVersionCode) must be strictly greater than previous release (${minAllowedVersionCode - 1})!"
 }

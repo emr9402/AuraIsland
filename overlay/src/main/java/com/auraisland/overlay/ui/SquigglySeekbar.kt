@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,8 @@ fun SquigglySeekbar(
         phase = 0f
     }
 
+    val wavePath = remember { Path() }
+
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -108,20 +111,20 @@ fun SquigglySeekbar(
                     cap = StrokeCap.Round
                 )
             } else {
-                val path = Path()
+                wavePath.reset()
                 val wavelengthPx = 22.dp.toPx()
                 val maxAmp = 3.2.dp.toPx() * amplitudeFactor
-                path.moveTo(0f, centerY)
+                wavePath.moveTo(0f, centerY)
                 var x = 0f
                 val step = 3f
                 while (x <= activeX) {
                     val edgeTaper = ((activeX - x) / 14f).coerceIn(0f, 1f)
                     val y = centerY + sin((x / wavelengthPx) * 2f * PI + phase).toFloat() * maxAmp * edgeTaper
-                    path.lineTo(x, y)
+                    wavePath.lineTo(x, y)
                     x += step
                 }
                 drawPath(
-                    path = path,
+                    path = wavePath,
                     color = accentColor,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
